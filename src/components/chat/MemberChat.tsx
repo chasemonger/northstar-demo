@@ -1,16 +1,19 @@
 "use client";
 
 // The member chat screen: a phone frame with the conversation, plus a presenter panel
-// with shortcuts for live demos. Talks only to /api/chat — it doesn't know or care
-// whether replies come from the scripted responder or Claude.
+// with shortcuts and a live view of what's happening behind the scenes. Talks only to
+// /api/chat — it doesn't know or care whether replies come from the script or Claude.
 import { useEffect, useRef, useState } from "react";
 import {
+  ESCALATION_LABELS,
   INITIAL_STATE,
   NOVA_GREETING,
   type ChatMessage,
   type ConversationState,
+  type FallbackReason,
   type ResponderMode,
   type ResponderResult,
+  type ToolTrace,
 } from "@/lib/responder/types";
 
 const INITIAL_MESSAGES: ChatMessage[] = [{ role: "nova", text: NOVA_GREETING }];
@@ -23,17 +26,33 @@ const QUICK_STARTS = [
 
 const TEST_MEMBER = { name: "Dana Whitfield", memberId: "NSH-100101", dateOfBirth: "04/12/1991" };
 
-const ESCALATION_LABELS: Record<string, string> = {
-  clinical_question: "Clinical question",
-  requested_human: "Asked for a human",
-  failed_verification: "Couldn't verify identity",
-  address_change: "Address change",
+const RESPONDER_LABELS: Record<FallbackReason | "live", string> = {
+  live: "Claude (live AI)",
+  no_api_key: "Scripted — no API key",
+  rate_limited: "Scripted — rate limit reached",
+  api_error: "Scripted — Claude unavailable",
 };
+
+// One member message and the tool calls Nova made to answer it.
+interface TraceTurn {
+  memberText: string;
+  mode: ResponderMode;
+  calls: ToolTrace[];
+}
+
+// Dates of birth typed by the member shouldn't appear on screen in the trace panel.
+function maskDates(text: string) {
+  return text
+    .replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\b/g, "••/••/••••")
+    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, "••/••/••••");
+}
 
 export default function MemberChat() {
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [state, setState] = useState<ConversationState>(INITIAL_STATE);
   const [mode, setMode] = useState<ResponderMode | null>(null);
+  const [fallbackReason, setFallbackReason] = useState<FallbackReason | null>(null);
+  const [traceTurns, setTraceTurns] = useState<TraceTurn[]>([]);
   const [input, setInput] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,13 +64,14 @@ export default function MemberChat() {
   }, [messages, isWaiting]);
 
   // Sends a member message on top of the given conversation (defaults to the current one).
-  async function send(text: string, baseMessages = messages, baseState = state) {
+  async function send(text: string, baseMessages = messages, baseState = state, baseTrace = traceTurns) {
     const trimmed = text.trim();
     if (!trimmed || isWaiting) return;
 
     const nextMessages: ChatMessage[] = [...baseMessages, { role: "member", text: trimmed }];
     setMessages(nextMessages);
     setState(baseState);
+    setTraceTurns(baseTrace);
     setInput("");
     setError(null);
     setIsWaiting(true);
@@ -69,6 +89,8 @@ export default function MemberChat() {
       setMessages([...nextMessages, { role: "nova", text: result.reply }]);
       setState(result.state);
       setMode(result.mode);
+      setFallbackReason(result.fallbackReason ?? null);
+      setTraceTurns([...baseTrace, { memberText: trimmed, mode: result.mode, calls: result.trace }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -79,13 +101,14 @@ export default function MemberChat() {
   function startOver() {
     setMessages(INITIAL_MESSAGES);
     setState(INITIAL_STATE);
+    setTraceTurns([]);
     setInput("");
     setError(null);
   }
 
   // Quick starts always begin a fresh conversation.
   function quickStart(text: string) {
-    send(text, INITIAL_MESSAGES, INITIAL_STATE);
+    send(text, INITIAL_MESSAGES, INITIAL_STATE, []);
   }
 
   const isActive = state.status === "active";
@@ -93,7 +116,7 @@ export default function MemberChat() {
   return (
     <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-start lg:justify-center">
       {/* Phone frame */}
-      <div className="flex h-[680px] w-full max-w-[380px] flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-xl">
+      <div className="flex h-[680px] w-full max-w-[380px] shrink-0 flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-xl">
         <div className="flex items-center gap-3 bg-brand-700 px-4 py-3 text-white">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">
             N
@@ -102,14 +125,7 @@ export default function MemberChat() {
             <p className="text-sm font-semibold">Nova</p>
             <p className="text-xs text-brand-100">Northstar Health Plan assistant</p>
           </div>
-          {mode === "demo" && (
-            <span
-              title="Replies are scripted (no AI model connected)"
-              className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-100"
-            >
-              Demo mode
-            </span>
-          )}
+          {mode && <ModeTag mode={mode} />}
         </div>
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-slate-50 p-4">
@@ -153,7 +169,7 @@ export default function MemberChat() {
       </div>
 
       {/* Presenter panel — outside the phone, for running the demo live */}
-      <aside className="w-full max-w-sm space-y-4">
+      <aside className="w-full max-w-md space-y-4">
         <PanelCard title="Try a scenario">
           <div className="flex flex-col gap-2">
             {QUICK_STARTS.map((q) => (
@@ -169,29 +185,33 @@ export default function MemberChat() {
               </button>
             ))}
           </div>
-        </PanelCard>
-
-        <PanelCard title="Test member">
-          <p className="text-sm text-slate-700">{TEST_MEMBER.name}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {[TEST_MEMBER.memberId, TEST_MEMBER.dateOfBirth].map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => send(value)}
-                disabled={isWaiting || !isActive}
-                title="Send this in the chat"
-                className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
-              >
-                {value}
-              </button>
-            ))}
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <p className="text-sm text-slate-700">
+              Test member: <span className="font-medium">{TEST_MEMBER.name}</span>
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {[TEST_MEMBER.memberId, TEST_MEMBER.dateOfBirth].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => send(value)}
+                  disabled={isWaiting || !isActive}
+                  title="Send this in the chat"
+                  className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Click a value to send it in the chat.</p>
         </PanelCard>
 
         <PanelCard title="Behind the scenes">
-          <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-slate-500">Responder</dt>
+            <dd className="font-medium text-slate-900">
+              {mode ? RESPONDER_LABELS[fallbackReason ?? "live"] : "—"}
+            </dd>
             <dt className="text-slate-500">Status</dt>
             <dd className="font-medium capitalize text-slate-900">{state.status}</dd>
             <dt className="text-slate-500">Identity verified</dt>
@@ -200,13 +220,17 @@ export default function MemberChat() {
             <dd className="font-medium text-slate-900">{state.failedVerifications}</dd>
             {state.escalation && (
               <>
-                <dt className="text-slate-500">Escalation reason</dt>
-                <dd className="font-medium text-slate-900">
-                  {ESCALATION_LABELS[state.escalation.reason]}
-                </dd>
+                <dt className="text-slate-500">Escalation</dt>
+                <dd className="font-medium text-slate-900">{ESCALATION_LABELS[state.escalation.reason]}</dd>
+                <dt className="text-slate-500">Summary</dt>
+                <dd className="text-slate-700">{state.escalation.summary}</dd>
               </>
             )}
           </dl>
+
+          <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tool calls</h3>
+          <ToolTracePanel turns={traceTurns} />
+
           <button
             type="button"
             onClick={startOver}
@@ -217,6 +241,68 @@ export default function MemberChat() {
         </PanelCard>
       </aside>
     </div>
+  );
+}
+
+function ModeTag({ mode }: { mode: ResponderMode }) {
+  const live = mode === "live";
+  return (
+    <span
+      title={live ? "Replies are generated by Claude" : "Replies are scripted (Claude not in use)"}
+      className="flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-100"
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-400"}`} />
+      {live ? "Live AI" : "Demo mode"}
+    </span>
+  );
+}
+
+// Newest message first, each with the tool calls made to answer it.
+function ToolTracePanel({ turns }: { turns: TraceTurn[] }) {
+  if (turns.length === 0) {
+    return <p className="text-sm text-slate-400">Send a message to see Nova&apos;s tool calls.</p>;
+  }
+  return (
+    <ol className="max-h-80 space-y-3 overflow-y-auto pr-1">
+      {turns
+        .map((turn, index) => ({ turn, number: index + 1 }))
+        .reverse()
+        .map(({ turn, number }) => (
+          <li key={number} className="rounded-lg bg-slate-50 p-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold text-slate-900">#{number}</span>{" "}
+                &ldquo;{maskDates(turn.memberText).slice(0, 60)}
+                {turn.memberText.length > 60 ? "…" : ""}&rdquo;
+              </p>
+              <span className={`shrink-0 text-[10px] font-medium uppercase ${turn.mode === "live" ? "text-emerald-600" : "text-amber-600"}`}>
+                {turn.mode === "live" ? "Claude" : "Script"}
+              </span>
+            </div>
+            {turn.calls.length === 0 ? (
+              <p className="mt-1.5 text-xs text-slate-400">No tools called</p>
+            ) : (
+              <ul className="mt-1.5 space-y-1.5">
+                {turn.calls.map((call, i) => (
+                  <li key={i} className="font-mono text-[11px] leading-snug">
+                    <span className="text-brand-700">{call.tool}</span>
+                    <span className="text-slate-500">
+                      (
+                      {Object.entries(call.input)
+                        .map(([key, value]) => `${key}: "${value}"`)
+                        .join(", ")}
+                      )
+                    </span>
+                    <span className={`block pl-3 ${call.ok ? "text-emerald-700" : "text-amber-700"}`}>
+                      {call.ok ? "✓" : "✕"} {call.summary}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+    </ol>
   );
 }
 

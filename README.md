@@ -16,7 +16,9 @@ whose phone queue is clogged with routine contacts. The demo shows:
 - Done: project scaffold, shared header, synthetic data
 - Done: member chat in **demo mode** (scripted replies) for the ID card happy path and escalation
   (clinical question, asking for a human, failed verification, address change)
-- Next: Claude responder, agent desktop, dashboard
+- Done: **live mode** with Claude tool use, automatic fallback to demo mode, per-IP rate limit,
+  and a tool-call trace in the "Behind the scenes" panel
+- Next: agent desktop, dashboard, proactive outreach
 
 ### Try it
 
@@ -33,7 +35,8 @@ cp .env.local.example .env.local   # then add your ANTHROPIC_API_KEY (optional)
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Without an API key the chat runs in demo mode (scripted replies).
+With a key, the phone header shows **Live AI**.
 
 ## Screens
 
@@ -59,11 +62,15 @@ src/
     chat/MemberChat   Phone-frame chat UI + presenter panel
   lib/types.ts        TypeScript shapes of the data
   lib/data.ts         Typed imports of the JSON data
-  lib/tools.ts        Nova's actions (verifyMember, orderIdCard…) — shared by every responder
+  lib/tools.ts        Data lookups (verifyMember, getBenefits, findProviders, orderIdCard)
+  lib/rate-limit.ts   Per-IP rate limit for the chat route
   lib/responder/      Everything that decides what Nova says
-    types.ts          The Responder interface + message/state types
+    types.ts          The Responder interface + message/state/trace types
+    tool-executor.ts  Runs a tool call and enforces the rules in code — shared by both responders
+    claude.ts         Live responder: Claude + the tool-use loop
+    prompt.ts         Nova's system prompt (the rules) + a per-turn note about the conversation
     scripted.ts       Demo-mode responder: keyword-driven script
-    index.ts          getResponder() — the one place that picks which responder runs
+    index.ts          getResponder() — picks Claude or the script, and handles fallback
 ```
 
 ## Architecture: the responder
@@ -78,26 +85,55 @@ interface Responder {
 ```
 
 ```
-MemberChat (browser) ──POST /api/chat──▶ route.ts ──▶ getResponder() ──▶ scripted responder (today)
-                                                                   └──▶ Claude responder (next)
-                                         both use ──▶ lib/tools.ts ──▶ /data/*.json
+MemberChat (browser) ──POST /api/chat──▶ route.ts ──▶ getResponder() ──▶ Claude responder   (live)
+                       (rate limit)                              └──▶ scripted responder (demo / fallback)
+                                         both use ──▶ tool-executor.ts ──▶ lib/tools.ts ──▶ /data/*.json
 ```
 
-- **The scripted responder** (demo mode) handles the demo flows with keyword matching. It still calls the real
-  tool functions, so names, addresses, and confirmation numbers come from the data, not hard-coded text.
-- **The Claude responder** (next step) will implement the same interface and give Claude the same tools.
-  Switching is a change to `getResponder()` only: use Claude when an API key is set, and fall back to the
-  scripted responder if the API fails, so a live demo never dies on stage.
-- **Safety rules run first.** The scripted responder checks every message for clinical questions or a request
-  for a human *before* any flow logic, and escalates instead of answering. After 2 failed identity checks it
-  escalates too.
-- **`mode`** tells the UI whether the reply was scripted (`"demo"`) or from Claude (`"live"`); the UI shows a
-  small "Demo mode" tag in demo mode.
+**Which responder runs** (`lib/responder/index.ts`):
+
+| Situation | Responder | Indicator |
+|---|---|---|
+| No `ANTHROPIC_API_KEY` | Scripted | Demo mode |
+| Over 20 messages / 5 min from one IP | Scripted | Demo mode |
+| Over 60 messages / 5 min from one IP | Request rejected (429) | — |
+| Otherwise | Claude | Live AI |
+| Claude errors, refuses, times out, or misbehaves | Scripted, for that message | Demo mode |
+
+`mode` is set by whichever responder actually wrote each reply, so the indicator is always accurate.
+
+### The tool-use loop (`claude.ts`)
+
+For each member message:
+
+1. Send Claude Nova's system prompt, the conversation so far, and the 5 tool definitions.
+2. If Claude replies with **tool requests** (`stop_reason: "tool_use"`), the server runs each one through
+   `executeTool()`, appends Claude's request and the results to the conversation, and goes back to step 1.
+3. When Claude replies with **text** (`stop_reason: "end_turn"`), that text is Nova's reply.
+4. Guardrails: at most 5 tool rounds per message, `max_tokens: 1024`, effort `low`, a 15-second timeout.
+   Any other stop reason (refusal, hit `max_tokens`) or error throws, and `index.ts` falls back to the script.
+
+### Rules enforced in code, not just in the prompt (`tool-executor.ts`)
+
+The system prompt tells Nova the rules, but the important ones don't depend on the model obeying:
+
+- `get_benefits` and `order_id_card` **refuse unless identity is verified**.
+- `order_id_card` takes **no member ID**: it always uses the verified member, so it can't be pointed at someone else.
+- The **2nd failed verification escalates automatically**, whatever the model does next.
+- Escalation reasons are checked against a fixed list.
+
+### Tool-call trace
+
+Every tool call returns a small trace (tool name, inputs, one-line result) that the "Behind the scenes" panel
+shows per message, so a presenter can point at exactly what the AI did. Dates of birth are masked on the
+server before the trace is sent to the browser. The scripted responder uses the same executor, so the trace
+looks the same in demo mode.
 
 ## Tech stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS
-- Anthropic Claude via `@anthropic-ai/sdk`, called only from server-side API routes (coming next)
+- Anthropic Claude (`claude-haiku-5-5` by default, set with `ANTHROPIC_MODEL`) via `@anthropic-ai/sdk`,
+  called only from the server-side `/api/chat` route — the API key never reaches the browser
 - Deployed on Vercel
 
 ## Design decisions
@@ -107,6 +143,12 @@ MemberChat (browser) ──POST /api/chat──▶ route.ts ──▶ getRespond
 - **Plain Tailwind, no component library.** Fewer dependencies and every piece of UI is visible in the code.
 - **Stateless API.** Vercel servers don't remember anything between requests, so the browser sends the
   transcript and conversation state with every message and gets the updated state back. No database needed.
+- **A hand-written tool loop instead of the SDK's tool runner.** The SDK has a (beta) helper that runs the loop
+  for you, but our tools need to update conversation state (verified, escalated), and a short explicit loop is
+  easier to explain and to put guardrails on.
+- **Haiku at low effort.** The chat channel needs fast, short replies, and the public link needs to be cheap.
+- **No keyword pre-filter in live mode.** The script escalates on words like "medication"; in live mode Claude
+  judges intent, so a routine refill question isn't wrongly escalated. Rules that must hold are enforced in code.
 - **Synthetic data only.** Phone numbers use the reserved 555-01xx range, and addresses use invented street names.
 
 ## Known tradeoffs
@@ -136,3 +178,16 @@ demo free of a database. **A real deployment would never trust the browser with 
 A cheaper middle step, if a session store isn't available yet, is to have the server **sign** the state with a
 secret key (an HMAC) before sending it to the browser, and reject any state whose signature doesn't match.
 The browser could still see the state but couldn't change it without the server noticing.
+
+### The rate limit is per server instance
+
+The rate limit is kept in server memory. On Vercel, traffic can be spread across several server instances,
+each with its own memory, so the real limit is "20 per instance", not 20 total. That's fine as a cost
+guardrail for a demo, alongside a monthly spend limit set in the Anthropic Console. A real deployment would keep
+the counts in a shared store (e.g. Redis) or use the hosting platform's firewall rate limiting.
+
+### Falling back mid-conversation can restart a flow
+
+If Claude fails partway through a conversation, the scripted responder takes over for that message. The script
+doesn't know where Claude was in the conversation, so it may ask the member to start an ID card request again.
+Safety still holds: escalation triggers and verification rules work the same in both modes.

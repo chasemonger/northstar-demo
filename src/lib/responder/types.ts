@@ -14,8 +14,27 @@ export type ConversationStatus = "active" | "resolved" | "escalated";
 export type EscalationReason =
   | "clinical_question"
   | "requested_human"
+  | "frustration"
   | "failed_verification"
   | "address_change";
+
+export const ESCALATION_REASONS: EscalationReason[] = [
+  "clinical_question",
+  "requested_human",
+  "frustration",
+  "failed_verification",
+  "address_change",
+];
+
+export const ESCALATION_LABELS: Record<EscalationReason, string> = {
+  clinical_question: "Clinical question",
+  requested_human: "Asked for a human",
+  frustration: "Member frustrated",
+  failed_verification: "Couldn't verify identity",
+  address_change: "Address change",
+};
+
+export const MAX_FAILED_VERIFICATIONS = 2;
 
 // Only the scripted responder uses this; a Claude responder reads the transcript instead.
 export type ScriptStep = "awaiting_member_id" | "awaiting_dob" | "confirming_address";
@@ -32,16 +51,30 @@ export interface ConversationState {
   status: ConversationStatus;
   verifiedMemberId: string | null;
   failedVerifications: number;
-  escalation: { reason: EscalationReason } | null;
+  escalation: { reason: EscalationReason; summary: string } | null;
   script: ScriptState | null;
 }
 
 export type ResponderMode = "demo" | "live";
 
+// Why a reply came from the scripted responder instead of Claude.
+export type FallbackReason = "no_api_key" | "rate_limited" | "api_error";
+
+// One tool call, as shown in the "Behind the scenes" panel. Inputs are already
+// masked (no date of birth) because this is sent to the browser and shown on screen.
+export interface ToolTrace {
+  tool: string;
+  input: Record<string, string>;
+  summary: string;
+  ok: boolean;
+}
+
 export interface ResponderResult {
   reply: string;
   state: ConversationState;
-  mode: ResponderMode; // "demo" = scripted replies; shown as a subtle indicator in the UI
+  mode: ResponderMode; // "live" = Claude wrote this reply; "demo" = scripted
+  trace: ToolTrace[]; // tool calls made while producing this reply
+  fallbackReason?: FallbackReason;
 }
 
 export interface Responder {

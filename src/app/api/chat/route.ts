@@ -1,9 +1,10 @@
 // POST /api/chat — receives the transcript + conversation state from the browser,
 // asks the responder for Nova's next reply, and returns the reply + updated state.
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getResponder } from "@/lib/responder";
 import type { ChatMessage, ConversationState } from "@/lib/responder/types";
 
-// Guardrails: keep requests small and conversations short.
+// Guardrails: keep requests small and conversations short (also caps Claude cost per conversation).
 const MAX_MESSAGES = 40;
 const MAX_MESSAGE_LENGTH = 1000;
 
@@ -61,8 +62,13 @@ export async function POST(request: Request) {
     return badRequest("This conversation has ended. Please start over.");
   }
 
+  const rateLimit = checkRateLimit(getClientIp(request));
+  if (rateLimit === "hard_limited") {
+    return Response.json({ error: "Too many messages. Please wait a few minutes and try again." }, { status: 429 });
+  }
+
   try {
-    const result = await getResponder().respond(messages, state);
+    const result = await getResponder({ rateLimited: rateLimit === "soft_limited" }).respond(messages, state);
     return Response.json(result);
   } catch (error) {
     console.error("Responder failed:", error);
