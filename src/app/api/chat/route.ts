@@ -1,0 +1,71 @@
+// POST /api/chat — receives the transcript + conversation state from the browser,
+// asks the responder for Nova's next reply, and returns the reply + updated state.
+import { getResponder } from "@/lib/responder";
+import type { ChatMessage, ConversationState } from "@/lib/responder/types";
+
+// Guardrails: keep requests small and conversations short.
+const MAX_MESSAGES = 40;
+const MAX_MESSAGE_LENGTH = 1000;
+
+function badRequest(error: string) {
+  return Response.json({ error }, { status: 400 });
+}
+
+function isValidMessage(value: unknown): value is ChatMessage {
+  const m = value as ChatMessage;
+  return (
+    typeof m === "object" &&
+    m !== null &&
+    (m.role === "member" || m.role === "nova") &&
+    typeof m.text === "string" &&
+    m.text.length <= MAX_MESSAGE_LENGTH
+  );
+}
+
+// Checks the shape only. The values still come from the browser — see README "Known tradeoffs".
+function isValidState(value: unknown): value is ConversationState {
+  const s = value as ConversationState;
+  return (
+    typeof s === "object" &&
+    s !== null &&
+    ["active", "resolved", "escalated"].includes(s.status) &&
+    (s.verifiedMemberId === null || typeof s.verifiedMemberId === "string") &&
+    typeof s.failedVerifications === "number"
+  );
+}
+
+export async function POST(request: Request) {
+  let body: { messages?: unknown; state?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Request body must be JSON.");
+  }
+
+  const { messages, state } = body;
+
+  if (!Array.isArray(messages) || messages.length === 0 || !messages.every(isValidMessage)) {
+    return badRequest(`Messages must be a non-empty list of messages up to ${MAX_MESSAGE_LENGTH} characters.`);
+  }
+  if (messages.length > MAX_MESSAGES) {
+    return badRequest("This conversation has reached its length limit. Please start over.");
+  }
+  const lastMessage = messages[messages.length - 1];
+  if (lastMessage.role !== "member" || lastMessage.text.trim() === "") {
+    return badRequest("The last message must be a non-empty member message.");
+  }
+  if (!isValidState(state)) {
+    return badRequest("Invalid conversation state.");
+  }
+  if (state.status !== "active") {
+    return badRequest("This conversation has ended. Please start over.");
+  }
+
+  try {
+    const result = await getResponder().respond(messages, state);
+    return Response.json(result);
+  } catch (error) {
+    console.error("Responder failed:", error);
+    return Response.json({ error: "Nova couldn't respond. Please try again." }, { status: 500 });
+  }
+}
