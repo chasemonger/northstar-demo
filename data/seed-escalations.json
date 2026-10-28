@@ -1,0 +1,51 @@
+[
+  {
+    "id": "seed-fatima-clinical",
+    "minutesAgo": 6,
+    "verifiedMemberId": "NSH-100105",
+    "failedVerifications": 0,
+    "reason": "clinical_question",
+    "summary": "Fatima Hassan (verified, Medicaid) started a new diabetes medication 2 weeks ago and has been dizzy every morning; she's asking whether to keep taking it. Needs clinical guidance — consider a nurse line transfer.",
+    "messages": [
+      { "role": "nova", "minutesAgo": 9, "text": "Hi, I'm Nova, Northstar Health Plan's virtual assistant. How can I help you today?" },
+      { "role": "member", "minutesAgo": 9, "text": "Hi, I have a question about my diabetes medicine" },
+      { "role": "nova", "minutesAgo": 9, "text": "I can help with that. First, could you share your member ID (it looks like NSH-123456) and your date of birth (MM/DD/YYYY)?" },
+      { "role": "member", "minutesAgo": 8, "text": "NSH-100105, 11/22/1979" },
+      { "role": "nova", "minutesAgo": 8, "text": "Thanks, Fatima, you're verified. What would you like to know?" },
+      { "role": "member", "minutesAgo": 7, "text": "I started a new diabetes medication 2 weeks ago and I've been dizzy every morning. Should I keep taking it?" },
+      { "role": "nova", "minutesAgo": 6, "text": "I'm sorry you're feeling dizzy — that's worth taking seriously. I can't give medical advice, but I've connected you with an agent who will see this conversation, so you won't need to repeat yourself. If you feel faint or it gets worse, please call 911." }
+    ]
+  },
+  {
+    "id": "seed-robert-frustration",
+    "minutesAgo": 14,
+    "verifiedMemberId": "NSH-100106",
+    "failedVerifications": 0,
+    "reason": "frustration",
+    "summary": "Robert Kowalski (verified, Silver 70) was billed $175 for an urgent care visit; his plan lists a $75 urgent care copay. It's the second billing problem he's had and he's very frustrated — wants someone to fix it.",
+    "messages": [
+      { "role": "nova", "minutesAgo": 17, "text": "Hi, I'm Nova, Northstar Health Plan's virtual assistant. How can I help you today?" },
+      { "role": "member", "minutesAgo": 17, "text": "I got a bill for $175 from urgent care. My plan says urgent care is $75. This is the second time this has happened!!" },
+      { "role": "nova", "minutesAgo": 16, "text": "I'm sorry about the surprise bill. I can look at your plan details — first, could you share your member ID and date of birth (MM/DD/YYYY)?" },
+      { "role": "member", "minutesAgo": 15, "text": "NSH-100106 03/14/1963. Honestly I'm sick of this, I just want someone to fix it." },
+      { "role": "nova", "minutesAgo": 14, "text": "Thanks, Robert, you're verified. I'm really sorry this has happened again. I'm connecting you to an agent who will see this conversation, so you won't need to repeat yourself." }
+    ]
+  },
+  {
+    "id": "seed-unverified-claim",
+    "minutesAgo": 27,
+    "verifiedMemberId": null,
+    "failedVerifications": 2,
+    "reason": "failed_verification",
+    "summary": "Member could not be verified after 2 attempts. They want to check the status of a claim from last month.",
+    "messages": [
+      { "role": "nova", "minutesAgo": 30, "text": "Hi, I'm Nova, Northstar Health Plan's virtual assistant. How can I help you today?" },
+      { "role": "member", "minutesAgo": 30, "text": "Hi, I need to check if my claim from last month went through" },
+      { "role": "nova", "minutesAgo": 29, "text": "I can help with that. First, could you share your member ID (it looks like NSH-123456) and your date of birth (MM/DD/YYYY)?" },
+      { "role": "member", "minutesAgo": 29, "text": "NSH-100190, 07/04/1988" },
+      { "role": "nova", "minutesAgo": 28, "text": "I couldn't match that member ID and date of birth. Could you double-check them and send them again?" },
+      { "role": "member", "minutesAgo": 28, "text": "sorry, NSH-100109, 07/04/1988" },
+      { "role": "nova", "minutesAgo": 27, "text": "I'm sorry, I still couldn't verify your identity, so I'm connecting you to an agent who can help. They'll see this conversation." }
+    ]
+  }
+]

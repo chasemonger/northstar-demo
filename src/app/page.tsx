@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ResetDemoButton from "@/components/ResetDemoButton";
 
 const SCREENS = [
   {
@@ -79,17 +80,10 @@ export default function Home() {
         <div>
           <h2 className="font-semibold text-slate-900">Reset demo</h2>
           <p className="text-sm text-slate-600">
-            Clears escalations and metrics so the next walkthrough starts fresh.
+            Clears all conversations and restores the sample agent queue, in every open window.
           </p>
         </div>
-        {/* Wired up once the shared demo store exists. */}
-        <button
-          type="button"
-          disabled
-          className="cursor-not-allowed rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-400"
-        >
-          Reset demo (coming soon)
-        </button>
+        <ResetDemoButton />
       </section>
     </div>
   );

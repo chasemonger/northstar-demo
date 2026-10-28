@@ -1,22 +1,30 @@
 "use client";
 
 // The member chat screen: a phone frame with the conversation, plus a presenter panel
-// with shortcuts and a live view of what's happening behind the scenes. Talks only to
-// /api/chat — it doesn't know or care whether replies come from the script or Claude.
+// with shortcuts and a live view of what's happening behind the scenes.
+// The conversation lives in the shared demo store, so the agent desktop (even in
+// another window) sees it, and agent replies show up here in real time.
 import { useEffect, useRef, useState } from "react";
+import { AGENT_NAME, AGENT_TEAM } from "@/lib/agent-assist/types";
+import {
+  getConversation,
+  recordMemberMessage,
+  recordNovaResult,
+  sendMemberMessageToAgent,
+  startMemberConversation,
+  useDemoStore,
+  type StoredConversation,
+  type StoredMessage,
+  type TraceTurn,
+} from "@/lib/demo-store";
+import { maskDates } from "@/lib/format";
 import {
   ESCALATION_LABELS,
-  INITIAL_STATE,
-  NOVA_GREETING,
   type ChatMessage,
-  type ConversationState,
   type FallbackReason,
   type ResponderMode,
   type ResponderResult,
-  type ToolTrace,
 } from "@/lib/responder/types";
-
-const INITIAL_MESSAGES: ChatMessage[] = [{ role: "nova", text: NOVA_GREETING }];
 
 const QUICK_STARTS = [
   { label: "ID card (happy path)", text: "Hi, I lost my insurance card and need a new one." },
@@ -33,64 +41,53 @@ const RESPONDER_LABELS: Record<FallbackReason | "live", string> = {
   api_error: "Scripted — Claude unavailable",
 };
 
-// One member message and the tool calls Nova made to answer it.
-interface TraceTurn {
-  memberText: string;
-  mode: ResponderMode;
-  calls: ToolTrace[];
-}
-
-// Dates of birth typed by the member shouldn't appear on screen in the trace panel.
-function maskDates(text: string) {
-  return text
-    .replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\b/g, "••/••/••••")
-    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, "••/••/••••");
-}
+const HANDOFF_LABELS = { waiting: "Waiting for agent", connected: `Connected to ${AGENT_NAME}`, closed: "Agent ended chat" };
 
 export default function MemberChat() {
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
-  const [state, setState] = useState<ConversationState>(INITIAL_STATE);
-  const [mode, setMode] = useState<ResponderMode | null>(null);
-  const [fallbackReason, setFallbackReason] = useState<FallbackReason | null>(null);
-  const [traceTurns, setTraceTurns] = useState<TraceTurn[]>([]);
+  const store = useDemoStore();
   const [input, setInput] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const conversation = store?.conversations.find((c) => c.id === store.currentMemberConversationId);
+
+  // First visit, or after "Reset demo": open a fresh conversation.
+  useEffect(() => {
+    if (store && !conversation) startMemberConversation();
+  }, [store, conversation]);
+
   // Keep the newest message in view.
+  const messageCount = conversation?.messages.length ?? 0;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, isWaiting]);
+  }, [messageCount, isWaiting]);
 
-  // Sends a member message on top of the given conversation (defaults to the current one).
-  async function send(text: string, baseMessages = messages, baseState = state, baseTrace = traceTurns) {
-    const trimmed = text.trim();
-    if (!trimmed || isWaiting) return;
+  if (!store || !conversation) return <LoadingPhone />;
 
-    const nextMessages: ChatMessage[] = [...baseMessages, { role: "member", text: trimmed }];
-    setMessages(nextMessages);
-    setState(baseState);
-    setTraceTurns(baseTrace);
-    setInput("");
-    setError(null);
+  const handoff = conversation.handoff;
+  const withAgent = handoff?.status === "connected";
+  const agentJoined = conversation.messages.some((m) => m.role === "agent"); // header stays on the agent after they end the chat
+  const canType = conversation.state.status === "active" || withAgent;
+
+  async function sendToNova(conversationId: string, text: string, history: StoredMessage[], state: StoredConversation["state"]) {
+    recordMemberMessage(conversationId, text);
     setIsWaiting(true);
-
     try {
+      // Nova only sees the member/Nova part of the conversation.
+      const messages: ChatMessage[] = history.flatMap((m) =>
+        m.role === "member" || m.role === "nova" ? [{ role: m.role, text: m.text }] : [],
+      );
+      messages.push({ role: "member", text });
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages, state: baseState }),
+        body: JSON.stringify({ messages, state }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Something went wrong.");
-
-      const result = data as ResponderResult;
-      setMessages([...nextMessages, { role: "nova", text: result.reply }]);
-      setState(result.state);
-      setMode(result.mode);
-      setFallbackReason(result.fallbackReason ?? null);
-      setTraceTurns([...baseTrace, { memberText: trimmed, mode: result.mode, calls: result.trace }]);
+      recordNovaResult(conversationId, text, data as ResponderResult);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -98,48 +95,46 @@ export default function MemberChat() {
     }
   }
 
-  function startOver() {
-    setMessages(INITIAL_MESSAGES);
-    setState(INITIAL_STATE);
-    setTraceTurns([]);
+  function send(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || isWaiting || !conversation) return;
     setInput("");
     setError(null);
+    // After handoff, the member is talking to the agent — Nova is out of the loop.
+    if (withAgent) sendMemberMessageToAgent(conversation.id, trimmed);
+    else sendToNova(conversation.id, trimmed, conversation.messages, conversation.state);
+  }
+
+  function startOver() {
+    setInput("");
+    setError(null);
+    startMemberConversation();
   }
 
   // Quick starts always begin a fresh conversation.
   function quickStart(text: string) {
-    send(text, INITIAL_MESSAGES, INITIAL_STATE, []);
+    setError(null);
+    const id = startMemberConversation();
+    const fresh = getConversation(id);
+    if (fresh) sendToNova(id, text, fresh.messages, fresh.state);
   }
-
-  const isActive = state.status === "active";
 
   return (
     <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-start lg:justify-center">
       {/* Phone frame */}
       <div className="flex h-[680px] w-full max-w-[380px] shrink-0 flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-xl">
-        <div className="flex items-center gap-3 bg-brand-700 px-4 py-3 text-white">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">
-            N
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-semibold">Nova</p>
-            <p className="text-xs text-brand-100">Northstar Health Plan assistant</p>
-          </div>
-          {mode && <ModeTag mode={mode} />}
-        </div>
+        <PhoneHeader withAgent={agentJoined} mode={conversation.mode} />
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-slate-50 p-4">
-          {messages.map((message, index) => (
+          {conversation.messages.map((message, index) => (
             <MessageBubble key={index} message={message} />
           ))}
           {isWaiting && <TypingIndicator />}
-          {error && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
-          )}
+          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
           <div ref={bottomRef} />
         </div>
 
-        {isActive ? (
+        {canType ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -150,7 +145,7 @@ export default function MemberChat() {
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Type a message…"
+              placeholder={withAgent ? `Message ${AGENT_NAME}…` : "Type a message…"}
               maxLength={1000}
               disabled={isWaiting}
               className="flex-1 rounded-full bg-slate-100 px-4 py-2.5 text-sm outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-brand-300 disabled:opacity-60"
@@ -164,7 +159,7 @@ export default function MemberChat() {
             </button>
           </form>
         ) : (
-          <EndBanner state={state} onStartOver={startOver} />
+          <EndBanner conversation={conversation} onStartOver={startOver} />
         )}
       </div>
 
@@ -195,7 +190,7 @@ export default function MemberChat() {
                   key={value}
                   type="button"
                   onClick={() => send(value)}
-                  disabled={isWaiting || !isActive}
+                  disabled={isWaiting || conversation.state.status !== "active"}
                   title="Send this in the chat"
                   className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
                 >
@@ -210,26 +205,28 @@ export default function MemberChat() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-slate-500">Responder</dt>
             <dd className="font-medium text-slate-900">
-              {mode ? RESPONDER_LABELS[fallbackReason ?? "live"] : "—"}
+              {conversation.mode ? RESPONDER_LABELS[conversation.fallbackReason ?? "live"] : "—"}
             </dd>
             <dt className="text-slate-500">Status</dt>
-            <dd className="font-medium capitalize text-slate-900">{state.status}</dd>
+            <dd className="font-medium text-slate-900">
+              {handoff ? HANDOFF_LABELS[handoff.status] : <span className="capitalize">{conversation.state.status}</span>}
+            </dd>
             <dt className="text-slate-500">Identity verified</dt>
-            <dd className="font-medium text-slate-900">{state.verifiedMemberId ?? "No"}</dd>
+            <dd className="font-medium text-slate-900">{conversation.state.verifiedMemberId ?? "No"}</dd>
             <dt className="text-slate-500">Failed attempts</dt>
-            <dd className="font-medium text-slate-900">{state.failedVerifications}</dd>
-            {state.escalation && (
+            <dd className="font-medium text-slate-900">{conversation.state.failedVerifications}</dd>
+            {conversation.state.escalation && (
               <>
                 <dt className="text-slate-500">Escalation</dt>
-                <dd className="font-medium text-slate-900">{ESCALATION_LABELS[state.escalation.reason]}</dd>
+                <dd className="font-medium text-slate-900">{ESCALATION_LABELS[conversation.state.escalation.reason]}</dd>
                 <dt className="text-slate-500">Summary</dt>
-                <dd className="text-slate-700">{state.escalation.summary}</dd>
+                <dd className="text-slate-700">{conversation.state.escalation.summary}</dd>
               </>
             )}
           </dl>
 
           <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tool calls</h3>
-          <ToolTracePanel turns={traceTurns} />
+          <ToolTracePanel turns={conversation.trace} />
 
           <button
             type="button"
@@ -240,6 +237,23 @@ export default function MemberChat() {
           </button>
         </PanelCard>
       </aside>
+    </div>
+  );
+}
+
+function PhoneHeader({ withAgent, mode }: { withAgent: boolean; mode: ResponderMode | null }) {
+  return (
+    <div className={`flex items-center gap-3 px-4 py-3 text-white ${withAgent ? "bg-teal-700" : "bg-brand-700"}`}>
+      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">
+        {withAgent ? AGENT_NAME[0] : "N"}
+      </div>
+      <div className="flex-1">
+        <p className="text-sm font-semibold">{withAgent ? AGENT_NAME : "Nova"}</p>
+        <p className="text-xs text-white/75">
+          {withAgent ? `Northstar ${AGENT_TEAM} · Human agent` : "Northstar Health Plan assistant"}
+        </p>
+      </div>
+      {!withAgent && mode && <ModeTag mode={mode} />}
     </div>
   );
 }
@@ -306,14 +320,25 @@ function ToolTracePanel({ turns }: { turns: TraceTurn[] }) {
   );
 }
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+function MessageBubble({ message }: { message: StoredMessage }) {
+  if (message.role === "event") {
+    return <p className="self-center text-xs text-slate-400">{message.text}</p>;
+  }
+  if (message.role === "agent") {
+    return (
+      <div className="max-w-[80%] self-start">
+        <p className="mb-1 text-[11px] font-medium text-teal-700">{message.author} · Northstar agent</p>
+        <div className="whitespace-pre-line rounded-2xl rounded-tl-sm border border-teal-100 bg-teal-50 px-3.5 py-2.5 text-sm text-slate-800 shadow-sm">
+          {message.text}
+        </div>
+      </div>
+    );
+  }
   const isMember = message.role === "member";
   return (
     <div
       className={`max-w-[80%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${
-        isMember
-          ? "self-end rounded-tr-sm bg-brand-600 text-white"
-          : "self-start rounded-tl-sm bg-white text-slate-700"
+        isMember ? "self-end rounded-tr-sm bg-brand-600 text-white" : "self-start rounded-tl-sm bg-white text-slate-700"
       }`}
     >
       {message.text}
@@ -325,35 +350,38 @@ function TypingIndicator() {
   return (
     <div className="flex gap-1 self-start rounded-2xl rounded-tl-sm bg-white px-4 py-3 shadow-sm" aria-label="Nova is typing">
       {[0, 150, 300].map((delay) => (
-        <span
-          key={delay}
-          className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400"
-          style={{ animationDelay: `${delay}ms` }}
-        />
+        <span key={delay} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${delay}ms` }} />
       ))}
     </div>
   );
 }
 
-function EndBanner({ state, onStartOver }: { state: ConversationState; onStartOver: () => void }) {
-  const escalated = state.status === "escalated";
+function EndBanner({ conversation, onStartOver }: { conversation: StoredConversation; onStartOver: () => void }) {
+  const status = conversation.handoff?.status;
+  const banner =
+    status === "waiting"
+      ? { text: "Connecting you to an agent…", tone: "border-amber-100 bg-amber-50 text-amber-800", pulse: true }
+      : status === "closed"
+        ? { text: "Chat ended", tone: "border-slate-100 bg-slate-50 text-slate-700", pulse: false }
+        : { text: "Conversation complete", tone: "border-emerald-100 bg-emerald-50 text-emerald-800", pulse: false };
+
   return (
-    <div
-      className={`border-t p-4 text-center ${
-        escalated ? "border-amber-100 bg-amber-50" : "border-emerald-100 bg-emerald-50"
-      }`}
-    >
-      <p className={`flex items-center justify-center gap-2 text-sm font-medium ${escalated ? "text-amber-800" : "text-emerald-800"}`}>
-        {escalated && <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />}
-        {escalated ? "Connecting you to an agent…" : "Conversation complete"}
+    <div className={`border-t p-4 text-center ${banner.tone}`}>
+      <p className="flex items-center justify-center gap-2 text-sm font-medium">
+        {banner.pulse && <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />}
+        {banner.text}
       </p>
-      <button
-        type="button"
-        onClick={onStartOver}
-        className="mt-1 text-xs font-medium text-slate-600 underline-offset-2 hover:underline"
-      >
+      <button type="button" onClick={onStartOver} className="mt-1 text-xs font-medium text-slate-600 underline-offset-2 hover:underline">
         Start a new conversation
       </button>
+    </div>
+  );
+}
+
+function LoadingPhone() {
+  return (
+    <div className="flex justify-center">
+      <div className="h-[680px] w-full max-w-[380px] animate-pulse rounded-[2.5rem] border-[10px] border-slate-200 bg-white" />
     </div>
   );
 }

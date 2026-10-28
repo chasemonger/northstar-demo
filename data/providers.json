@@ -8,7 +8,7 @@
     "address": { "line1": "1450 Lakeview Commons Dr", "city": "St. Paul", "state": "MN", "zip": "55106" },
     "lat": 44.972,
     "lng": -93.058,
-    "phone": "(651) 555-0201",
+    "phone": "(651) 555-0101",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Tamil"]
@@ -22,7 +22,7 @@
     "address": { "line1": "2200 Ironwood Plaza", "line2": "Suite 310", "city": "St. Paul", "state": "MN", "zip": "55106" },
     "lat": 44.961,
     "lng": -93.041,
-    "phone": "(651) 555-0202",
+    "phone": "(651) 555-0102",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Hmong"]
@@ -36,7 +36,7 @@
     "address": { "line1": "780 Hamlin Market St", "city": "St. Paul", "state": "MN", "zip": "55104" },
     "lat": 44.956,
     "lng": -93.166,
-    "phone": "(651) 555-0203",
+    "phone": "(651) 555-0103",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Spanish"]
@@ -50,7 +50,7 @@
     "address": { "line1": "2611 Cedar Bluff Ave S", "city": "Minneapolis", "state": "MN", "zip": "55407" },
     "lat": 44.946,
     "lng": -93.247,
-    "phone": "(612) 555-0204",
+    "phone": "(612) 555-0104",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": false,
     "languages": ["English", "Ojibwe"]
@@ -64,7 +64,7 @@
     "address": { "line1": "1905 Willow Bend Ave N", "city": "Minneapolis", "state": "MN", "zip": "55411" },
     "lat": 45.004,
     "lng": -93.296,
-    "phone": "(612) 555-0205",
+    "phone": "(612) 555-0105",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Somali"]
@@ -78,7 +78,7 @@
     "address": { "line1": "415 Riverstone Ave SE", "line2": "Suite 200", "city": "Minneapolis", "state": "MN", "zip": "55414" },
     "lat": 44.980,
     "lng": -93.231,
-    "phone": "(612) 555-0206",
+    "phone": "(612) 555-0106",
     "acceptedPlans": ["silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English"]
@@ -92,7 +92,7 @@
     "address": { "line1": "3120 Marigold Way", "city": "Minneapolis", "state": "MN", "zip": "55407" },
     "lat": 44.934,
     "lng": -93.260,
-    "phone": "(612) 555-0207",
+    "phone": "(612) 555-0107",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Vietnamese", "Spanish"]
@@ -106,7 +106,7 @@
     "address": { "line1": "640 Harborview Ave S", "city": "Minneapolis", "state": "MN", "zip": "55404" },
     "lat": 44.959,
     "lng": -93.258,
-    "phone": "(612) 555-0208",
+    "phone": "(612) 555-0108",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Spanish"]
@@ -120,7 +120,7 @@
     "address": { "line1": "1180 Sparrow Hill Rd", "city": "St. Paul", "state": "MN", "zip": "55117" },
     "lat": 44.987,
     "lng": -93.112,
-    "phone": "(651) 555-0209",
+    "phone": "(651) 555-0109",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English"]
@@ -134,7 +134,7 @@
     "address": { "line1": "8400 Prairie Creek Pkwy", "city": "Brooklyn Park", "state": "MN", "zip": "55443" },
     "lat": 45.113,
     "lng": -93.345,
-    "phone": "(763) 555-0210",
+    "phone": "(763) 555-0110",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "French"]
@@ -148,7 +148,7 @@
     "address": { "line1": "13500 Granite Ridge Dr", "city": "Burnsville", "state": "MN", "zip": "55337" },
     "lat": 44.770,
     "lng": -93.270,
-    "phone": "(952) 555-0211",
+    "phone": "(952) 555-0111",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English"]
@@ -162,7 +162,7 @@
     "address": { "line1": "14050 Summit Oak Blvd", "line2": "Suite 120", "city": "Burnsville", "state": "MN", "zip": "55337" },
     "lat": 44.778,
     "lng": -93.283,
-    "phone": "(952) 555-0212",
+    "phone": "(952) 555-0112",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": false,
     "languages": ["English", "Somali", "Arabic"]
@@ -176,7 +176,7 @@
     "address": { "line1": "6100 Heron Point Dr", "city": "Woodbury", "state": "MN", "zip": "55125" },
     "lat": 44.925,
     "lng": -92.952,
-    "phone": "(651) 555-0213",
+    "phone": "(651) 555-0113",
     "acceptedPlans": ["silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English"]
@@ -190,7 +190,7 @@
     "address": { "line1": "9600 Elm Creek Commons", "city": "Maple Grove", "state": "MN", "zip": "55369" },
     "lat": 45.120,
     "lng": -93.447,
-    "phone": "(763) 555-0214",
+    "phone": "(763) 555-0114",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English", "Spanish"]
@@ -204,7 +204,7 @@
     "address": { "line1": "500 Gateway Square", "line2": "Floor 4", "city": "Minneapolis", "state": "MN", "zip": "55401" },
     "lat": 44.983,
     "lng": -93.268,
-    "phone": "(612) 555-0215",
+    "phone": "(612) 555-0115",
     "acceptedPlans": ["medicaid-care", "silver-70"],
     "acceptingNewPatients": true,
     "languages": ["English"]

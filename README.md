@@ -18,12 +18,18 @@ whose phone queue is clogged with routine contacts. The demo shows:
   (clinical question, asking for a human, failed verification, address change)
 - Done: **live mode** with Claude tool use, automatic fallback to demo mode, per-IP rate limit,
   and a tool-call trace in the "Behind the scenes" panel
-- Next: agent desktop, dashboard, proactive outreach
+- Done: **agent desktop** with live handoff between `/member` and `/agent`, AI-suggested replies,
+  member snapshot, seeded queue, and Reset demo
+- Next: leader dashboard, proactive outreach
 
 ### Try it
 
 Open `/member` and use the "Try a scenario" buttons, or type it yourself.
 Test member: **Dana Whitfield**, member ID `NSH-100101`, date of birth `04/12/1991`.
+
+For the handoff demo, open `/member` and `/agent` in two windows of the **same browser**, side by side.
+Escalate on `/member` (e.g. "Clinical question") and it appears in the `/agent` queue immediately; reply from
+`/agent` and it appears in the member's chat, labeled as a human agent.
 
 ## Running locally
 
@@ -55,15 +61,20 @@ data/                 Synthetic data (JSON) — the "backend systems" Nova's too
   benefits.json       2 plans: Northstar Medicaid Care and Northstar Silver 70 (ACA)
   providers.json      15 in-network providers across the Twin Cities
   zip-codes.json      Approximate ZIP centroids, used to find providers "near me"
+  seed-escalations.json  3 past escalations so the agent queue isn't empty on a cold open
 src/
   app/                One folder per route (Next.js App Router); layout.tsx holds the shared header
     api/chat/route.ts Chat API: validates the request, asks the responder for a reply
-  components/         Reusable UI pieces (Header, PageHeader, Placeholder)
+    api/agent/        Agent APIs: snapshot (member details, no AI) and suggestions (AI)
+  components/         Reusable UI pieces (Header, PageHeader, ResetDemoButton)
     chat/MemberChat   Phone-frame chat UI + presenter panel
+    agent/AgentDesktop  Queue, transcript, summary, snapshot, suggested replies
   lib/types.ts        TypeScript shapes of the data
   lib/data.ts         Typed imports of the JSON data
   lib/tools.ts        Data lookups (verifyMember, getBenefits, findProviders, orderIdCard)
-  lib/rate-limit.ts   Per-IP rate limit for the chat route
+  lib/rate-limit.ts   Per-IP rate limit for the chat and suggestions routes
+  lib/demo-store.ts   Shared demo state in localStorage, synced live across windows
+  lib/agent-assist/   Member snapshot + suggested replies (Claude, with scripted fallback)
   lib/responder/      Everything that decides what Nova says
     types.ts          The Responder interface + message/state/trace types
     tool-executor.ts  Runs a tool call and enforces the rules in code — shared by both responders
@@ -129,6 +140,49 @@ shows per message, so a presenter can point at exactly what the AI did. Dates of
 server before the trace is sent to the browser. The scripted responder uses the same executor, so the trace
 looks the same in demo mode.
 
+## Architecture: the handoff
+
+### Shared state between screens (`lib/demo-store.ts`)
+
+All conversations live in one object in the browser's localStorage. `/member` writes each turn there; `/agent`
+reads the same object. When one window writes to localStorage, the browser fires a `storage` event in every
+*other* window of the same browser; the store listens for it, and screens subscribe through React's
+`useSyncExternalStore`, so both screens re-render the moment anything changes. No server, no WebSockets.
+
+Every change goes through one named action (`recordNovaResult`, `sendAgentMessage`, `closeConversation`,
+`resetDemo`…), each re-reading the latest stored data before writing, so two windows don't overwrite each other.
+
+### Handoff lifecycle
+
+```
+Nova escalates ──▶ waiting ──(agent sends first message)──▶ connected ──(agent closes)──▶ closed
+                 "Connecting you…"      "Jordan joined the chat"          "Jordan ended the chat"
+```
+
+- **Waiting:** the conversation appears in the queue with reason, time, and Nova's summary. The member sees
+  "Connecting you to an agent…".
+- **Connected:** the member's phone switches to the agent (teal header, "Human agent" label), and the member can
+  reply. From here on, member messages go to the agent only; Nova is out of the loop.
+- **Closed:** both sides see the chat has ended. Closed conversations stay in the queue, at the bottom.
+
+### What the agent sees
+
+- **Nova's summary:** written by Nova when it called `escalate_to_agent` (or a scripted summary in demo mode).
+- **Member snapshot** (`/api/agent/snapshot`, no AI): only for verified members, built on the server from
+  `/data`. It shows age rather than date of birth, plan, contact info, primary care, and open care gaps, so an
+  agent handling a billing call can also close an overdue screening. Unverified members get a "verify first"
+  notice instead. Dates of birth in the transcript are masked on screen.
+- **Suggested replies** (`/api/agent/suggestions`): 3 replies from Claude (structured JSON output), or
+  scripted templates per escalation reason when Claude isn't available, with a Live AI / Demo mode tag.
+  The agent clicks one, edits it, and sends it. Suggestions are cached per member message, so clicking around
+  the queue doesn't re-call Claude. The prompt keeps agents out of clinical territory: for clinical questions
+  it suggests a warm transfer to the nurse line instead of asking about symptoms.
+
+### Reset demo
+
+The landing page's Reset demo button replaces the store with the 3 seeded escalations (with fresh timestamps
+so they always look recent). Every open window updates immediately.
+
 ## Tech stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS
@@ -149,7 +203,11 @@ looks the same in demo mode.
 - **Haiku at low effort.** The chat channel needs fast, short replies, and the public link needs to be cheap.
 - **No keyword pre-filter in live mode.** The script escalates on words like "medication"; in live mode Claude
   judges intent, so a routine refill question isn't wrongly escalated. Rules that must hold are enforced in code.
-- **Synthetic data only.** Phone numbers use the reserved 555-01xx range, and addresses use invented street names.
+- **localStorage instead of a backend for shared state.** `CLAUDE.md` calls for a single-presenter demo, and the
+  `storage` event gives live cross-window updates with zero infrastructure.
+- **Synthetic data only.** Every phone number (members, providers, member services, nurse line) uses an area
+  code plus the 555-0100–0199 range reserved for fictional use, so the public demo never shows a real number.
+  Addresses use invented street names.
 
 ## Known tradeoffs
 
@@ -191,3 +249,11 @@ the counts in a shared store (e.g. Redis) or use the hosting platform's firewall
 If Claude fails partway through a conversation, the scripted responder takes over for that message. The script
 doesn't know where Claude was in the conversation, so it may ask the member to start an ID card request again.
 Safety still holds: escalation triggers and verification rules work the same in both modes.
+
+### The shared state only works within one browser
+
+localStorage belongs to one browser on one computer. The live handoff works across windows and tabs of the same
+browser, which is all a screen-shared demo needs, but a member on their phone and an agent at a desk would never
+see each other's updates, and clearing site data resets everything. A real contact center would keep
+conversations on a server (a database plus a real-time channel such as WebSockets), with agent sign-in, routing,
+and conversation assignment, typically through the contact-center platform itself.

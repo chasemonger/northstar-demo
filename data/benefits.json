@@ -36,8 +36,8 @@
       "rxBin": "999123",
       "rxPcn": "NSHRX",
       "rxGroup": "NSMC",
-      "memberServicesPhone": "1-800-555-0100",
-      "nurseLinePhone": "1-800-555-0199"
+      "memberServicesPhone": "(612) 555-0100",
+      "nurseLinePhone": "(612) 555-0199"
     }
   },
   {
@@ -76,8 +76,8 @@
       "rxBin": "999123",
       "rxPcn": "NSHRX",
       "rxGroup": "NSS70",
-      "memberServicesPhone": "1-800-555-0100",
-      "nurseLinePhone": "1-800-555-0199"
+      "memberServicesPhone": "(612) 555-0100",
+      "nurseLinePhone": "(612) 555-0199"
     }
   }
 ]
