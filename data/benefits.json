@@ -1,0 +1,83 @@
+[
+  {
+    "planId": "medicaid-care",
+    "name": "Northstar Medicaid Care",
+    "type": "Medicaid",
+    "metalTier": null,
+    "planYear": 2026,
+    "monthlyPremium": "$0",
+    "deductible": "$0",
+    "outOfPocketMax": "$0",
+    "services": [
+      { "id": "primary-care", "name": "Primary care visit", "cost": "$0 copay", "priorAuthRequired": false },
+      { "id": "specialist", "name": "Specialist visit", "cost": "$0 copay", "notes": "Referral from your primary care provider may be required.", "priorAuthRequired": false },
+      { "id": "preventive", "name": "Preventive care (checkups, screenings, vaccines)", "cost": "$0", "priorAuthRequired": false },
+      { "id": "colorectal-screening", "name": "Colorectal cancer screening (at-home test or colonoscopy)", "cost": "$0", "priorAuthRequired": false },
+      { "id": "urgent-care", "name": "Urgent care", "cost": "$0 copay", "priorAuthRequired": false },
+      { "id": "emergency", "name": "Emergency room", "cost": "$0 copay", "priorAuthRequired": false },
+      { "id": "behavioral-health", "name": "Mental health and substance use services", "cost": "$0 copay", "priorAuthRequired": false },
+      { "id": "imaging", "name": "Advanced imaging (MRI, CT)", "cost": "$0", "priorAuthRequired": true },
+      { "id": "dental", "name": "Dental (cleanings, exams, fillings)", "cost": "$0", "notes": "Two cleanings per year.", "priorAuthRequired": false },
+      { "id": "vision", "name": "Vision (eye exam and glasses)", "cost": "$0", "notes": "One eye exam and one pair of glasses every 24 months.", "priorAuthRequired": false },
+      { "id": "transportation", "name": "Rides to medical appointments", "cost": "$0", "notes": "Schedule at least 2 business days ahead.", "priorAuthRequired": false }
+    ],
+    "pharmacy": [
+      { "tier": "Generic", "cost": "$1 copay" },
+      { "tier": "Brand name", "cost": "$3 copay" },
+      { "tier": "Mail-order (90-day supply)", "cost": "$0" }
+    ],
+    "extras": [
+      "24/7 nurse line",
+      "Free rides to medical appointments",
+      "Interpreter services at no cost"
+    ],
+    "idCard": {
+      "groupNumber": "NSMC-2026",
+      "rxBin": "999123",
+      "rxPcn": "NSHRX",
+      "rxGroup": "NSMC",
+      "memberServicesPhone": "1-800-555-0100",
+      "nurseLinePhone": "1-800-555-0199"
+    }
+  },
+  {
+    "planId": "silver-70",
+    "name": "Northstar Silver 70",
+    "type": "ACA Marketplace",
+    "metalTier": "Silver",
+    "planYear": 2026,
+    "monthlyPremium": "Varies by income and tax credits",
+    "deductible": "$4,500 individual / $9,000 family",
+    "outOfPocketMax": "$9,200 individual / $18,400 family",
+    "services": [
+      { "id": "primary-care", "name": "Primary care visit", "cost": "$35 copay", "notes": "Not subject to deductible.", "priorAuthRequired": false },
+      { "id": "specialist", "name": "Specialist visit", "cost": "$70 copay", "notes": "Not subject to deductible.", "priorAuthRequired": false },
+      { "id": "preventive", "name": "Preventive care (checkups, screenings, vaccines)", "cost": "$0", "priorAuthRequired": false },
+      { "id": "colorectal-screening", "name": "Colorectal cancer screening (at-home test or colonoscopy)", "cost": "$0", "notes": "Covered as preventive care.", "priorAuthRequired": false },
+      { "id": "urgent-care", "name": "Urgent care", "cost": "$75 copay", "priorAuthRequired": false },
+      { "id": "emergency", "name": "Emergency room", "cost": "$400 copay after deductible", "priorAuthRequired": false },
+      { "id": "behavioral-health", "name": "Mental health office visit", "cost": "$35 copay", "priorAuthRequired": false },
+      { "id": "imaging", "name": "Advanced imaging (MRI, CT)", "cost": "30% coinsurance after deductible", "priorAuthRequired": true },
+      { "id": "telehealth", "name": "Virtual visit", "cost": "$10 copay", "priorAuthRequired": false }
+    ],
+    "pharmacy": [
+      { "tier": "Tier 1 — Preferred generic", "cost": "$15 copay" },
+      { "tier": "Tier 2 — Generic", "cost": "$30 copay" },
+      { "tier": "Tier 3 — Preferred brand", "cost": "$60 copay after deductible" },
+      { "tier": "Tier 4 — Specialty", "cost": "40% coinsurance after deductible" }
+    ],
+    "extras": [
+      "24/7 nurse line",
+      "$10 virtual visits",
+      "Free preventive care"
+    ],
+    "idCard": {
+      "groupNumber": "NSS70-2026",
+      "rxBin": "999123",
+      "rxPcn": "NSHRX",
+      "rxGroup": "NSS70",
+      "memberServicesPhone": "1-800-555-0100",
+      "nurseLinePhone": "1-800-555-0199"
+    }
+  }
+]

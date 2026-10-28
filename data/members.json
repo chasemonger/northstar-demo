@@ -1,0 +1,188 @@
+[
+  {
+    "memberId": "NSH-100101",
+    "firstName": "Dana",
+    "lastName": "Whitfield",
+    "dateOfBirth": "1991-04-12",
+    "phone": "(612) 555-0141",
+    "preferredLanguage": "English",
+    "planId": "medicaid-care",
+    "coverageStart": "2024-01-01",
+    "mailingAddress": {
+      "line1": "3418 Hollowbrook Ave S",
+      "line2": "Apt 2",
+      "city": "Minneapolis",
+      "state": "MN",
+      "zip": "55407"
+    },
+    "pcpProviderId": "P-207",
+    "careGaps": []
+  },
+  {
+    "memberId": "NSH-100102",
+    "firstName": "Marcus",
+    "lastName": "Okafor",
+    "dateOfBirth": "1984-09-30",
+    "phone": "(651) 555-0172",
+    "preferredLanguage": "English",
+    "planId": "silver-70",
+    "coverageStart": "2026-01-01",
+    "mailingAddress": {
+      "line1": "1127 Linden Crest Ave",
+      "city": "St. Paul",
+      "state": "MN",
+      "zip": "55104"
+    },
+    "pcpProviderId": "P-203",
+    "careGaps": []
+  },
+  {
+    "memberId": "NSH-100103",
+    "firstName": "Linda",
+    "lastName": "Vang",
+    "dateOfBirth": "1967-02-18",
+    "phone": "(651) 555-0118",
+    "preferredLanguage": "English",
+    "planId": "medicaid-care",
+    "coverageStart": "2022-07-01",
+    "mailingAddress": {
+      "line1": "908 Birchwood Ln E",
+      "city": "St. Paul",
+      "state": "MN",
+      "zip": "55106"
+    },
+    "pcpProviderId": "P-201",
+    "careGaps": [
+      {
+        "id": "GAP-COL-100103",
+        "measure": "Colorectal cancer screening",
+        "description": "Recommended for adults 45–75. Options include an at-home stool test or a colonoscopy.",
+        "status": "overdue",
+        "dueDate": "2026-03-31",
+        "lastCompleted": null,
+        "recommendedSpecialties": ["Gastroenterology", "Primary Care"]
+      }
+    ]
+  },
+  {
+    "memberId": "NSH-100104",
+    "firstName": "Tyler",
+    "lastName": "Brennan",
+    "dateOfBirth": "2002-07-05",
+    "phone": "(763) 555-0193",
+    "preferredLanguage": "English",
+    "planId": "silver-70",
+    "coverageStart": "2026-01-01",
+    "mailingAddress": {
+      "line1": "7720 Prairie Rose Dr N",
+      "city": "Brooklyn Park",
+      "state": "MN",
+      "zip": "55443"
+    },
+    "pcpProviderId": null,
+    "careGaps": []
+  },
+  {
+    "memberId": "NSH-100105",
+    "firstName": "Fatima",
+    "lastName": "Hassan",
+    "dateOfBirth": "1979-11-22",
+    "phone": "(612) 555-0127",
+    "preferredLanguage": "English",
+    "planId": "medicaid-care",
+    "coverageStart": "2023-03-01",
+    "mailingAddress": {
+      "line1": "2245 Thornbury Ave N",
+      "city": "Minneapolis",
+      "state": "MN",
+      "zip": "55411"
+    },
+    "pcpProviderId": "P-207",
+    "careGaps": [
+      {
+        "id": "GAP-A1C-100105",
+        "measure": "Diabetes A1c test",
+        "description": "A yearly blood test that shows average blood sugar over the past 3 months.",
+        "status": "due-soon",
+        "dueDate": "2026-12-31",
+        "lastCompleted": "2025-11-14",
+        "recommendedSpecialties": ["Primary Care"]
+      }
+    ]
+  },
+  {
+    "memberId": "NSH-100106",
+    "firstName": "Robert",
+    "lastName": "Kowalski",
+    "dateOfBirth": "1963-03-14",
+    "phone": "(651) 555-0165",
+    "preferredLanguage": "English",
+    "planId": "silver-70",
+    "coverageStart": "2025-01-01",
+    "mailingAddress": {
+      "line1": "5530 Meadowlark Trl",
+      "city": "Woodbury",
+      "state": "MN",
+      "zip": "55125"
+    },
+    "pcpProviderId": "P-213",
+    "careGaps": []
+  },
+  {
+    "memberId": "NSH-100107",
+    "firstName": "Jasmine",
+    "lastName": "Thao",
+    "dateOfBirth": "1997-06-08",
+    "phone": "(952) 555-0136",
+    "preferredLanguage": "English",
+    "planId": "medicaid-care",
+    "coverageStart": "2025-05-01",
+    "mailingAddress": {
+      "line1": "14210 Juniper Hollow Rd",
+      "line2": "Unit 304",
+      "city": "Burnsville",
+      "state": "MN",
+      "zip": "55337"
+    },
+    "pcpProviderId": "P-211",
+    "careGaps": [
+      {
+        "id": "GAP-CCS-100107",
+        "measure": "Cervical cancer screening",
+        "description": "Recommended every 3 years for adults 21–29.",
+        "status": "due-soon",
+        "dueDate": "2027-01-31",
+        "lastCompleted": "2024-01-18",
+        "recommendedSpecialties": ["OB/GYN", "Primary Care"]
+      }
+    ]
+  },
+  {
+    "memberId": "NSH-100108",
+    "firstName": "Samuel",
+    "lastName": "Johansson",
+    "dateOfBirth": "1971-12-01",
+    "phone": "(763) 555-0184",
+    "preferredLanguage": "English",
+    "planId": "silver-70",
+    "coverageStart": "2024-01-01",
+    "mailingAddress": {
+      "line1": "9815 Aspen Ridge Pkwy N",
+      "city": "Maple Grove",
+      "state": "MN",
+      "zip": "55369"
+    },
+    "pcpProviderId": null,
+    "careGaps": [
+      {
+        "id": "GAP-COL-100108",
+        "measure": "Colorectal cancer screening",
+        "description": "Recommended for adults 45–75. Options include an at-home stool test or a colonoscopy.",
+        "status": "closed",
+        "dueDate": "2033-09-20",
+        "lastCompleted": "2023-09-20",
+        "recommendedSpecialties": ["Gastroenterology", "Primary Care"]
+      }
+    ]
+  }
+]

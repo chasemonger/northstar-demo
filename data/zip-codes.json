@@ -1,0 +1,14 @@
+[
+  { "zip": "55401", "city": "Minneapolis", "lat": 44.985, "lng": -93.270 },
+  { "zip": "55404", "city": "Minneapolis", "lat": 44.962, "lng": -93.262 },
+  { "zip": "55407", "city": "Minneapolis", "lat": 44.938, "lng": -93.254 },
+  { "zip": "55411", "city": "Minneapolis", "lat": 44.999, "lng": -93.300 },
+  { "zip": "55414", "city": "Minneapolis", "lat": 44.978, "lng": -93.226 },
+  { "zip": "55104", "city": "St. Paul", "lat": 44.953, "lng": -93.159 },
+  { "zip": "55106", "city": "St. Paul", "lat": 44.968, "lng": -93.050 },
+  { "zip": "55117", "city": "St. Paul", "lat": 44.990, "lng": -93.105 },
+  { "zip": "55443", "city": "Brooklyn Park", "lat": 45.118, "lng": -93.339 },
+  { "zip": "55337", "city": "Burnsville", "lat": 44.773, "lng": -93.276 },
+  { "zip": "55125", "city": "Woodbury", "lat": 44.919, "lng": -92.946 },
+  { "zip": "55369", "city": "Maple Grove", "lat": 45.123, "lng": -93.453 }
+]

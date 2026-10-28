@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/*
+  Northstar brand palette. Use these as normal Tailwind colors,
+  e.g. bg-brand-700, text-brand-900, border-brand-100.
+*/
+@theme {
+  --color-brand-50: #eef3fb;
+  --color-brand-100: #d9e3f5;
+  --color-brand-200: #b4c7ea;
+  --color-brand-300: #86a3d9;
+  --color-brand-400: #5a7fc8;
+  --color-brand-500: #2f5bb7;
+  --color-brand-600: #1f4699;
+  --color-brand-700: #18397d;
+  --color-brand-800: #142e63;
+  --color-brand-900: #0f2148;
+}
+
+/* Inter is loaded in layout.tsx and exposed as --font-inter. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
