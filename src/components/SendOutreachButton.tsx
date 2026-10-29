@@ -1,14 +1,22 @@
 "use client";
 
 // Starts the care-gap outreach (Nova texts the member first) and opens the member view.
+// On the dashboard, the member view opens in its own phone-sized window so the dashboard
+// stays on screen and the funnel can be watched filling in.
 import { useRouter } from "next/navigation";
 import { startOutreachConversation } from "@/lib/demo-store";
 
-export default function SendOutreachButton() {
+export default function SendOutreachButton({ openInNewWindow = false }: { openInNewWindow?: boolean }) {
   const router = useRouter();
 
   function handleClick() {
     startOutreachConversation();
+    if (openInNewWindow) {
+      // A named window: clicking again reuses it instead of piling up windows.
+      const opened = window.open("/member", "northstar-member", "popup,width=480,height=900");
+      if (opened) return;
+      // Popup blocked: fall back to the normal behavior.
+    }
     router.push("/member");
   }
 

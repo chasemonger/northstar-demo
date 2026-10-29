@@ -6,8 +6,10 @@ import Placeholder from "@/components/Placeholder";
 import { useDemoStore } from "@/lib/demo-store";
 import { BASELINE_LABEL, liveMetrics, withBaseline } from "@/lib/metrics";
 import { DEFAULT_ROI_INPUTS } from "@/lib/roi";
+import EscalationReasons from "./EscalationReasons";
 import KpiTiles from "./KpiTiles";
 import LiveSessionStrip from "./LiveSessionStrip";
+import OutreachFunnel from "./OutreachFunnel";
 
 export default function Dashboard() {
   const data = useDemoStore();
@@ -28,8 +30,8 @@ export default function Dashboard() {
       <LiveSessionStrip live={live} handleMinutes={handleMinutes} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Placeholder label="Escalations by reason" className="h-72" />
-        <Placeholder label="Outreach funnel" className="h-72" />
+        <EscalationReasons total={total} live={live} />
+        <OutreachFunnel total={total} live={live} />
       </div>
       <Placeholder label="ROI calculator" className="mt-6 h-72" />
     </div>
