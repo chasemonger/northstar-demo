@@ -179,8 +179,10 @@ export default function RoiCalculator({
           <tbody>
             {steps.map((step) => (
               <tr key={step.label} className={step.emphasis ? "bg-brand-50" : "border-b border-slate-100"}>
-                <th scope="row" className="py-2 pl-2 pr-4 text-left font-medium text-slate-700 whitespace-nowrap">
+                <th scope="row" className="py-2 pl-2 pr-4 text-left font-medium text-slate-700 md:whitespace-nowrap">
                   {step.label}
+                  {/* On narrow screens the formula sits under the label instead of in its own column. */}
+                  <span className="mt-0.5 block text-xs font-normal text-slate-500 md:hidden">{step.formula}</span>
                 </th>
                 <td className="hidden py-2 pr-4 text-slate-500 md:table-cell">{step.formula}</td>
                 <td

@@ -22,7 +22,8 @@ whose phone queue is clogged with routine contacts. The demo shows:
   member snapshot, seeded queue, and Reset demo
 - Done: **proactive care-gap outreach**: Nova texts first, verifies by date of birth, explains the
   screening and finds clinics; STOP and HELP handled in code; outcome recorded for the dashboard
-- Next: leader dashboard (outreach results + a "Send care-gap outreach" button there too)
+- Done: **leader dashboard** with live KPIs blended with a simulated pilot baseline, escalations by reason,
+  the outreach funnel, and an ROI calculator that shows its math
 
 ### Try it
 
@@ -36,6 +37,10 @@ Escalate on `/member` (e.g. "Clinical question") and it appears in the `/agent` 
 For outreach, click **Send care-gap outreach** on `/`. Nova texts synthetic member **Linda Vang**
 (`NSH-100103`), who is overdue for a colorectal screening. Reply with her date of birth `02/18/1967`, or try
 `STOP` or `HELP`. The presenter panel has these as one-click replies and shows the outreach outcome.
+
+For the dashboard, open `/dashboard` and click **Send care-gap outreach** in the outreach card: the member view
+opens in its own phone-sized window and the dashboard stays on screen. Every chat or outreach reply moves the
+numbers (look for "+1 live" and the "This demo session" strip). End on the ROI calculator.
 
 ## Running locally
 
@@ -57,7 +62,7 @@ With a key, the phone header shows **Live AI**.
 | `/`          | Landing page that frames the story, links to each screen, and resets the demo |
 | `/member`    | Phone-style chat where the member talks to Nova |
 | `/agent`     | Agent desktop: escalation queue, transcript, AI summary, member snapshot, suggested replies |
-| `/dashboard` | Leader dashboard: containment, hours saved, escalations by reason, ROI calculator |
+| `/dashboard` | Leader dashboard: containment, hours saved, escalations by reason, outreach funnel, ROI calculator |
 
 ## Project layout
 
@@ -68,6 +73,7 @@ data/                 Synthetic data (JSON) — the "backend systems" Nova's too
   providers.json      15 in-network providers across the Twin Cities
   zip-codes.json      Approximate ZIP centroids, used to find providers "near me"
   seed-escalations.json  3 past escalations so the agent queue isn't empty on a cold open
+  dashboard-baseline.json  Simulated 30-day pilot numbers, so the dashboard isn't empty on a cold open
 src/
   app/                One folder per route (Next.js App Router); layout.tsx holds the shared header
     api/chat/route.ts Chat API: validates the request, asks the responder for a reply
@@ -75,12 +81,15 @@ src/
   components/         Reusable UI pieces (Header, PageHeader, ResetDemoButton, SendOutreachButton)
     chat/MemberChat   Phone-frame chat UI + presenter panel
     agent/AgentDesktop  Queue, transcript, summary, snapshot, suggested replies
+    dashboard/        KPI tiles, session strip, bar charts, ROI calculator
   lib/types.ts        TypeScript shapes of the data
   lib/data.ts         Typed imports of the JSON data
   lib/tools.ts        Data lookups (verifyMember, getBenefits, findProviders, orderIdCard)
   lib/rate-limit.ts   Per-IP rate limit for the chat and suggestions routes
   lib/demo-store.ts   Shared demo state in localStorage, synced live across windows
   lib/outreach.ts     The care-gap campaign: recipient, first text, covered options, SMS keywords, outcomes
+  lib/metrics.ts      Demo store → dashboard numbers (live), plus the pilot baseline
+  lib/roi.ts          ROI calculator inputs, defaults, and formulas (pure math)
   lib/agent-assist/   Member snapshot + suggested replies (Claude, with scripted fallback)
   lib/responder/      Everything that decides what Nova says
     types.ts          The Responder interface + message/state/trace types
@@ -235,12 +244,66 @@ programs are required to honor these keywords exactly, so they never go to Claud
 
 **Outcome on the conversation.** Each outreach conversation records `state.outreach.outcome`: `no_response` →
 `engaged` → `providers_shown`, or `escalated` / `opted_out`, which replace anything earlier. Outcomes only move
-forward. The dashboard will count these.
+forward. The dashboard counts these.
 
 **Why Claude needs a different prompt after verification.** Claude only sees the *text* of earlier turns, not
 the tool calls behind them. Before this fix, a "thanks!" after the clinic list made Claude think it had shared
 details without verifying, so it verified again and apologized. Now the prompt tells Claude, once the member
 is verified, that verification and the clinic search already happened.
+
+## Architecture: the dashboard
+
+The dashboard reads the same localStorage store as `/member` and `/agent`, so it updates live when anything
+happens in another window.
+
+### Two sources, labeled separately (`lib/metrics.ts`)
+
+- **Live:** conversations from this demo session. Seeded queue items are left out (the baseline covers them).
+- **Baseline:** a simulated 30-day pilot (`data/dashboard-baseline.json`), so the screen looks realistic on a
+  cold open. About 4,800 chat conversations: roughly 5% of Northstar's ~100K contacts a month.
+
+The headline tiles show **baseline + live**, with a "+N live" chip and a brief highlight when a number changes.
+One demo chat moves a 4,800-conversation rate by about 0.01 points, which nobody can see, so the
+**"This demo session"** strip shows the live numbers on their own. Hovering a bar shows the baseline/live split.
+
+### What counts as what
+
+| Metric | Definition |
+|---|---|
+| Conversations handled | The member sent at least one message (an unanswered outreach text doesn't count) |
+| Contained | Handled, and Nova never handed off to a human |
+| Escalated | Handled, with a handoff; grouped by the handoff reason |
+| Agent hours saved | Contained × average handle time (the calculator's input) |
+| Outreach funnel | Sent = every outreach conversation; Engaged = `engaged` + `providers_shown`; opted out and escalated shown beside the funnel |
+
+**Why "contained" isn't `status: "resolved"`:** only the script and STOP set that status. In live mode,
+a finished ID card order stays `active`, so "never handed off" is the definition that works in both modes.
+
+### The ROI calculator (`lib/roi.ts`)
+
+| Step | Formula | Defaults |
+|---|---|---|
+| Routine contacts | volume × % routine | 1.2M × 45% = 540,000 |
+| Contained | routine × containment | × 60% = 324,000 |
+| Gross savings | contained × cost per agent-handled contact | × $7 = $2,268,000 |
+| AI cost | **routine** contacts × AI cost per conversation | 540,000 × $0.05 = $27,000 |
+| Net annual savings | gross − AI cost | **$2,241,000** |
+| Agent hours freed | contained × handle time ÷ 60 | × 8 min = 43,200 hrs |
+| FTEs freed | hours ÷ productive hours per FTE | ÷ 1,650 = 26.2 FTEs |
+
+The same table is on screen, filled in with the current inputs, so a CFO can follow how the number was built.
+
+- **AI cost is charged on every routine contact**, not just contained ones: Nova also handles the conversations
+  it escalates. The conservative choice.
+- **1,650 productive hours per FTE** is 2,080 paid hours less ~20% shrinkage (breaks, training, coaching).
+  It's an editable input.
+- **Staffing sanity check:** the calculator shows the FTEs this volume would need at this handle time
+  (1.2M × 8 min ÷ 1,650 ≈ 97) next to Northstar's ~110 agents. The defaults reconcile; if someone types inputs
+  that need more agents than Northstar has (or under half), it turns amber. A contact center leader checks
+  this first: an ROI built on volume the team couldn't physically handle isn't credible.
+- On screen, the assumptions are stated: cost per contact is fully loaded (an average, not a marginal cost);
+  savings come from absorbing growth and attrition, not layoffs; dollars come from cost per contact, so handle
+  time changes only the hours; implementation and licensing costs are excluded.
 
 ## Tech stack
 
@@ -254,6 +317,12 @@ is verified, that verification and the clinic search already happened.
 - **JSON files instead of a database.** The data is small, read-only, and easy to show in an interview.
   In a real deployment these would be calls to the plan's member, benefits, and provider directory systems.
 - **Plain Tailwind, no component library.** Fewer dependencies and every piece of UI is visible in the code.
+- **Hand-built bar charts, no chart library.** The dashboard only needs horizontal bars, which are a few
+  `div`s with a width. A library would be a new dependency for something this simple.
+- **Baseline and live kept separate.** Mixing fake and live numbers without saying so would undercut the
+  pitch if anyone asked. Every total is labeled as pilot baseline + this session, and the split is one hover away.
+- **ROI math in a pure function.** `calculateRoi()` takes the inputs and returns every number, with no UI code,
+  so it's easy to read aloud and to check by hand.
 - **Stateless API.** Vercel servers don't remember anything between requests, so the browser sends the
   transcript and conversation state with every message and gets the updated state back. No database needed.
 - **A hand-written tool loop instead of the SDK's tool runner.** The SDK has a (beta) helper that runs the loop
@@ -305,6 +374,13 @@ The rate limit is kept in server memory. On Vercel, traffic can be spread across
 each with its own memory, so the real limit is "20 per instance", not 20 total. That's fine as a cost
 guardrail for a demo, alongside a monthly spend limit set in the Anthropic Console. A real deployment would keep
 the counts in a shared store (e.g. Redis) or use the hosting platform's firewall rate limiting.
+
+### A chat in progress counts as contained
+
+The dashboard counts a conversation as contained as soon as the member writes and until Nova hands off.
+A chat that's still going, or one the member abandoned, counts the same as one Nova finished. A real
+deployment would close conversations after inactivity and mark the outcome (resolved, abandoned,
+escalated), often with a post-chat survey, and report containment only on closed conversations.
 
 ### Falling back mid-conversation can restart a flow
 
