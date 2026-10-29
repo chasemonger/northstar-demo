@@ -1,6 +1,7 @@
 // Nova's system prompt (the rules from CLAUDE.md) plus a short, server-built note
 // about the current conversation, since Claude only sees the text of earlier turns.
-import { findMember, findPlan, formatAddress } from "../tools";
+import { CARE_GAP_CAMPAIGN } from "../outreach";
+import { findMember, findPlan, formatAddress, getCareGapDetails } from "../tools";
 import { MAX_FAILED_VERIFICATIONS, type ConversationState } from "./types";
 
 const NOVA_RULES = `You are Nova, the virtual assistant for Northstar Health Plan, a regional Medicaid and ACA Marketplace health plan in the Twin Cities, Minnesota. Members reach you by text chat.
@@ -22,19 +23,44 @@ const NOVA_RULES = `You are Nova, the virtual assistant for Northstar Health Pla
 
 When you escalate, the escalate_to_agent summary should be 1–2 sentences an agent can act on: who the member is (if verified), what they need, and how they're feeling.`;
 
+// Extra rules for a proactive outreach text, where Nova texted first. Claude never sees
+// that first text in the transcript (Claude's history must start with the member), so it's quoted here.
+const providerMix = CARE_GAP_CAMPAIGN.providerMix.map((m) => `${m.count} ${m.specialty}`).join(" and ");
+const OUTREACH_INTRO = `## This is a proactive outreach text
+You texted this member first, by SMS. Your first text was: "${CARE_GAP_CAMPAIGN.firstText}"`;
+
+const OUTREACH_COMMON = `- Questions about prep, pain, risks, or whether the screening is right for them are clinical: follow rule 1 and escalate.
+- STOP and HELP texts are handled automatically before you see them. If they ask how to stop texts, tell them to reply STOP.`;
+
+// Before verification: get the date of birth, then share the care gap and clinics in one message.
+const OUTREACH_BEFORE_VERIFIED = `${OUTREACH_INTRO}
+- Until identity is verified, don't mention the screening, any health topic, or the member's name. A text can show on a lock screen, and someone else may have the phone. If they ask what it's about, say you can share the details once they confirm their date of birth.
+- To verify, you only need the date of birth: call verify_member with member_id "outreach" and the date they gave. The system checks it against the person we texted.
+- Right after verifying, reply in one message using only the verify_member result's outreachCareGap: say they're due for the screening and what it costs on their plan; describe each covered option on its own short line as an equal choice; say their doctor can help them decide which fits them. Never recommend one option over the other. Then call find_providers for each specialty near their home ZIP and list the nearest ${providerMix} clinics as one numbered list, 1 to 3 (clinic, doctor, specialty, distance, phone).
+${OUTREACH_COMMON}`;
+
+// After verification. Claude only sees the TEXT of earlier turns, not the tool calls behind them,
+// so say explicitly that verification and the clinic search already happened.
+const OUTREACH_AFTER_VERIFIED = `${OUTREACH_INTRO}
+- The member is already verified (verify_member succeeded on an earlier turn), and if you already listed clinics, those came from find_providers. Don't verify again, and don't repeat the screening details or clinic list unless they ask.
+- For follow-ups, answer briefly from the care gap above and earlier tool results. They can call any listed clinic to book. Never recommend one screening option over the other; their doctor can help them decide.
+${OUTREACH_COMMON}`;
+
 // Built on the server from /data. Only verifiedMemberId comes from the browser
 // (see README "Known tradeoffs").
 function conversationNote(state: ConversationState): string {
   const member = state.verifiedMemberId ? findMember(state.verifiedMemberId) : undefined;
   if (!member) {
-    return `## Current conversation\n- Identity: NOT verified.\n- Failed verification attempts so far: ${state.failedVerifications} of ${MAX_FAILED_VERIFICATIONS}.`;
+    const outreach = state.outreach ? `\n\n${OUTREACH_BEFORE_VERIFIED}` : "";
+    return `## Current conversation\n- Identity: NOT verified.\n- Failed verification attempts so far: ${state.failedVerifications} of ${MAX_FAILED_VERIFICATIONS}.${outreach}`;
   }
   const plan = findPlan(member.planId);
+  const outreach = state.outreach ? `\n\n${OUTREACH_AFTER_VERIFIED}` : "";
   return `## Current conversation
 - Identity: verified as ${member.firstName} ${member.lastName} (${member.memberId}).
 - Plan: ${plan?.name}.
 - Mailing address on file: ${formatAddress(member.mailingAddress).replace("\n", ", ")}.
-- Home ZIP: ${member.mailingAddress.zip}.`;
+- Home ZIP: ${member.mailingAddress.zip}.${state.outreach ? `\n- Outreach care gap (OK to discuss now that they're verified): ${JSON.stringify(getCareGapDetails(member.memberId))}` : ""}${outreach}`;
 }
 
 export function buildSystemPrompt(state: ConversationState): string {

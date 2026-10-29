@@ -2,6 +2,7 @@
 // asks the responder for Nova's next reply, and returns the reply + updated state.
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getResponder } from "@/lib/responder";
+import { handleSmsKeyword, markEngaged } from "@/lib/responder/sms-keywords";
 import type { ChatMessage, ConversationState } from "@/lib/responder/types";
 
 // Guardrails: keep requests small and conversations short (also caps Claude cost per conversation).
@@ -31,7 +32,8 @@ function isValidState(value: unknown): value is ConversationState {
     s !== null &&
     ["active", "resolved", "escalated"].includes(s.status) &&
     (s.verifiedMemberId === null || typeof s.verifiedMemberId === "string") &&
-    typeof s.failedVerifications === "number"
+    typeof s.failedVerifications === "number" &&
+    (s.outreach == null || (typeof s.outreach.memberId === "string" && typeof s.outreach.outcome === "string"))
   );
 }
 
@@ -62,13 +64,18 @@ export async function POST(request: Request) {
     return badRequest("This conversation has ended. Please start over.");
   }
 
+  // STOP/HELP on an outreach text get a fixed reply from code. This runs before the rate
+  // limit on purpose: an opt-out must always be honored, even from a throttled IP.
+  const keywordReply = handleSmsKeyword(lastMessage.text, state);
+  if (keywordReply) return Response.json(keywordReply);
+
   const rateLimit = checkRateLimit(getClientIp(request));
   if (rateLimit === "hard_limited") {
     return Response.json({ error: "Too many messages. Please wait a few minutes and try again." }, { status: 429 });
   }
 
   try {
-    const result = await getResponder({ rateLimited: rateLimit === "soft_limited" }).respond(messages, state);
+    const result = await getResponder({ rateLimited: rateLimit === "soft_limited" }).respond(messages, markEngaged(state));
     return Response.json(result);
   } catch (error) {
     console.error("Responder failed:", error);

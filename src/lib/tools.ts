@@ -2,6 +2,7 @@
 // Both responders reach these through tool-executor.ts, so demo mode and live mode
 // share one source of truth.
 import { members, plans, providers, zipCodes } from "./data";
+import { CARE_GAP_CAMPAIGN } from "./outreach";
 import type { Address, Member, Plan, PlanId } from "./types";
 
 export function findMember(memberId: string): Member | undefined {
@@ -71,6 +72,27 @@ export function getBenefits(memberId: string, service: string) {
     services: matched.length > 0 ? matched : plan.services,
     pharmacy: PHARMACY_WORDS.test(service) || matched.length === 0 ? plan.pharmacy : undefined,
     nurseLinePhone: plan.idCard.nurseLinePhone,
+  };
+}
+
+// The outreach campaign's care gap for this member, plus what their plan covers for it.
+// Only reachable after identity verification (see tool-executor.ts).
+export function getCareGapDetails(memberId: string) {
+  const member = findMember(memberId);
+  const gap = member?.careGaps.find((g) => g.id === CARE_GAP_CAMPAIGN.careGapId);
+  const plan = member && findPlan(member.planId);
+  if (!member || !gap || !plan) return null;
+
+  const service = plan.services.find((s) => s.id === CARE_GAP_CAMPAIGN.serviceId);
+  return {
+    screening: gap.measure,
+    about: gap.description,
+    status: gap.status,
+    dueDate: gap.dueDate,
+    lastCompleted: gap.lastCompleted,
+    costOnYourPlan: service?.cost ?? "Unknown — offer to connect to an agent",
+    coveredOptions: CARE_GAP_CAMPAIGN.options,
+    homeZip: member.mailingAddress.zip,
   };
 }
 

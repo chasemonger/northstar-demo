@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import seedEscalations from "../../data/seed-escalations.json";
 import { AGENT_NAME, AGENT_TEAM } from "./agent-assist/types";
+import { CARE_GAP_CAMPAIGN } from "./outreach";
 import {
   INITIAL_STATE,
   NOVA_GREETING,
@@ -211,6 +212,34 @@ export function startMemberConversation(): string {
   return id;
 }
 
+// Proactive outreach: Nova texts the member first. Opens on /member like any conversation.
+export function startOutreachConversation(): string {
+  const id = crypto.randomUUID();
+  const conversation: StoredConversation = {
+    id,
+    startedAt: now(),
+    seeded: false,
+    messages: [{ role: "nova", text: CARE_GAP_CAMPAIGN.firstText, at: now() }],
+    state: {
+      ...INITIAL_STATE,
+      outreach: { campaignId: CARE_GAP_CAMPAIGN.id, memberId: CARE_GAP_CAMPAIGN.memberId, outcome: "no_response" },
+      // The scripted responder's starting step; Claude reads the transcript instead.
+      script: { step: "outreach_awaiting_dob", pendingMemberId: null },
+    },
+    mode: null,
+    fallbackReason: null,
+    trace: [],
+    handoff: null,
+    suggestions: null,
+  };
+  update((data) => ({
+    ...data,
+    conversations: [...data.conversations, conversation],
+    currentMemberConversationId: id,
+  }));
+  return id;
+}
+
 // The member wrote to Nova (before handoff).
 export function recordMemberMessage(id: string, text: string) {
   updateConversation(id, (c) => ({
@@ -228,8 +257,9 @@ export function recordNovaResult(id: string, memberText: string, result: Respond
       ...c,
       messages: [...c.messages, { role: "nova", text: result.reply, at: now() }],
       state: result.state,
-      mode: result.mode,
-      fallbackReason: result.fallbackReason ?? null,
+      // STOP/HELP replies come from code ("rule"), so keep showing who wrote Nova's last real reply.
+      mode: result.mode === "rule" ? c.mode : result.mode,
+      fallbackReason: result.mode === "rule" ? c.fallbackReason : (result.fallbackReason ?? null),
       trace: [...c.trace, { memberText, mode: result.mode, calls: result.trace }],
       handoff: justEscalated
         ? { reason: escalation.reason, summary: escalation.summary, escalatedAt: now(), status: "waiting", agentUnread: true }

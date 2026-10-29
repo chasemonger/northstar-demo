@@ -37,11 +37,35 @@ export const ESCALATION_LABELS: Record<EscalationReason, string> = {
 export const MAX_FAILED_VERIFICATIONS = 2;
 
 // Only the scripted responder uses this; a Claude responder reads the transcript instead.
-export type ScriptStep = "awaiting_member_id" | "awaiting_dob" | "confirming_address";
+export type ScriptStep =
+  | "awaiting_member_id"
+  | "awaiting_dob"
+  | "confirming_address"
+  | "outreach_awaiting_dob" // outreach: we know who we texted, so only the date of birth is needed
+  | "outreach_follow_up"; // outreach: providers shown, answering follow-ups
 
 export interface ScriptState {
   step: ScriptStep;
   pendingMemberId: string | null; // member ID given, not yet verified
+}
+
+// What happened with a proactive outreach text, furthest stage reached.
+// The dashboard reports these. "escalated" and "opted_out" replace any earlier outcome.
+export type OutreachOutcome = "no_response" | "engaged" | "providers_shown" | "escalated" | "opted_out";
+
+export const OUTREACH_OUTCOME_LABELS: Record<OutreachOutcome, string> = {
+  no_response: "No response yet",
+  engaged: "Engaged",
+  providers_shown: "Providers shown",
+  escalated: "Escalated to agent",
+  opted_out: "Opted out",
+};
+
+// Set only on conversations Nova started with an outreach text.
+export interface OutreachState {
+  campaignId: string;
+  memberId: string; // who the text was sent to
+  outcome: OutreachOutcome;
 }
 
 // Everything the server needs to remember between turns. The server is stateless,
@@ -53,9 +77,11 @@ export interface ConversationState {
   failedVerifications: number;
   escalation: { reason: EscalationReason; summary: string } | null;
   script: ScriptState | null;
+  outreach?: OutreachState | null; // optional so conversations saved before outreach existed still load
 }
 
-export type ResponderMode = "demo" | "live";
+// "live" = Claude, "demo" = scripted, "rule" = a fixed reply from code with no AI or script (STOP/HELP texts).
+export type ResponderMode = "demo" | "live" | "rule";
 
 // Why a reply came from the scripted responder instead of Claude.
 export type FallbackReason = "no_api_key" | "rate_limited" | "api_error";
@@ -72,7 +98,7 @@ export interface ToolTrace {
 export interface ResponderResult {
   reply: string;
   state: ConversationState;
-  mode: ResponderMode; // "live" = Claude wrote this reply; "demo" = scripted
+  mode: ResponderMode; // who wrote this reply
   trace: ToolTrace[]; // tool calls made while producing this reply
   fallbackReason?: FallbackReason;
 }
@@ -88,6 +114,7 @@ export const INITIAL_STATE: ConversationState = {
   failedVerifications: 0,
   escalation: null,
   script: null,
+  outreach: null,
 };
 
 export const NOVA_GREETING =

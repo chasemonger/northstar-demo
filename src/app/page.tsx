@@ -1,5 +1,7 @@
 import Link from "next/link";
 import ResetDemoButton from "@/components/ResetDemoButton";
+import SendOutreachButton from "@/components/SendOutreachButton";
+import { CARE_GAP_CAMPAIGN } from "@/lib/outreach";
 
 const SCREENS = [
   {
@@ -74,6 +76,18 @@ export default function Home() {
             </Link>
           ))}
         </div>
+      </section>
+
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50 p-6">
+        <div className="max-w-2xl">
+          <h2 className="font-semibold text-slate-900">Proactive outreach</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Nova texts {CARE_GAP_CAMPAIGN.recipientLabel}, a synthetic member who is overdue for a colorectal
+            screening. The first text has no health details (it could show on a lock screen). After the member
+            confirms their date of birth, Nova explains the screening and finds in-network clinics nearby.
+          </p>
+        </div>
+        <SendOutreachButton />
       </section>
 
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6">

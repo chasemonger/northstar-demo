@@ -20,7 +20,9 @@ whose phone queue is clogged with routine contacts. The demo shows:
   and a tool-call trace in the "Behind the scenes" panel
 - Done: **agent desktop** with live handoff between `/member` and `/agent`, AI-suggested replies,
   member snapshot, seeded queue, and Reset demo
-- Next: leader dashboard, proactive outreach
+- Done: **proactive care-gap outreach**: Nova texts first, verifies by date of birth, explains the
+  screening and finds clinics; STOP and HELP handled in code; outcome recorded for the dashboard
+- Next: leader dashboard (outreach results + a "Send care-gap outreach" button there too)
 
 ### Try it
 
@@ -30,6 +32,10 @@ Test member: **Dana Whitfield**, member ID `NSH-100101`, date of birth `04/12/19
 For the handoff demo, open `/member` and `/agent` in two windows of the **same browser**, side by side.
 Escalate on `/member` (e.g. "Clinical question") and it appears in the `/agent` queue immediately; reply from
 `/agent` and it appears in the member's chat, labeled as a human agent.
+
+For outreach, click **Send care-gap outreach** on `/`. Nova texts synthetic member **Linda Vang**
+(`NSH-100103`), who is overdue for a colorectal screening. Reply with her date of birth `02/18/1967`, or try
+`STOP` or `HELP`. The presenter panel has these as one-click replies and shows the outreach outcome.
 
 ## Running locally
 
@@ -66,7 +72,7 @@ src/
   app/                One folder per route (Next.js App Router); layout.tsx holds the shared header
     api/chat/route.ts Chat API: validates the request, asks the responder for a reply
     api/agent/        Agent APIs: snapshot (member details, no AI) and suggestions (AI)
-  components/         Reusable UI pieces (Header, PageHeader, ResetDemoButton)
+  components/         Reusable UI pieces (Header, PageHeader, ResetDemoButton, SendOutreachButton)
     chat/MemberChat   Phone-frame chat UI + presenter panel
     agent/AgentDesktop  Queue, transcript, summary, snapshot, suggested replies
   lib/types.ts        TypeScript shapes of the data
@@ -74,10 +80,12 @@ src/
   lib/tools.ts        Data lookups (verifyMember, getBenefits, findProviders, orderIdCard)
   lib/rate-limit.ts   Per-IP rate limit for the chat and suggestions routes
   lib/demo-store.ts   Shared demo state in localStorage, synced live across windows
+  lib/outreach.ts     The care-gap campaign: recipient, first text, covered options, SMS keywords, outcomes
   lib/agent-assist/   Member snapshot + suggested replies (Claude, with scripted fallback)
   lib/responder/      Everything that decides what Nova says
     types.ts          The Responder interface + message/state/trace types
     tool-executor.ts  Runs a tool call and enforces the rules in code — shared by both responders
+    sms-keywords.ts   Fixed STOP / HELP replies for outreach texts, handled before any responder
     claude.ts         Live responder: Claude + the tool-use loop
     prompt.ts         Nova's system prompt (the rules) + a per-turn note about the conversation
     scripted.ts       Demo-mode responder: keyword-driven script
@@ -183,6 +191,57 @@ Nova escalates ──▶ waiting ──(agent sends first message)──▶ conn
 The landing page's Reset demo button replaces the store with the 3 seeded escalations (with fresh timestamps
 so they always look recent). Every open window updates immediately.
 
+## Architecture: proactive outreach
+
+A real health plan doesn't wait for members to call about overdue screenings; it reaches out. The
+**Send care-gap outreach** button on the landing page starts a conversation where Nova texts first.
+
+```
+Send outreach ──▶ Nova's first text ──▶ member replies with DOB ──▶ verify_member ──▶ care gap + 3 clinics
+  (no_response)    (no health details)     (engaged)                 (code-checked)      (providers_shown)
+                         │
+                         ├── STOP ──▶ fixed confirmation, conversation closed   (opted_out)
+                         ├── HELP ──▶ fixed info reply, conversation continues
+                         └── clinical question / 2 failed DOBs ──▶ agent queue  (escalated)
+```
+
+**The first text has no health details.** Texts show on lock screens and phones get shared, so the first
+message says only that a no-cost preventive screening is due, and asks for the date of birth. No name, no
+screening type. The campaign settings live in `lib/outreach.ts`.
+
+**Rules enforced in code, not just the prompt** (`tool-executor.ts`):
+
+- `verify_member` always checks the date of birth against the member we texted, whatever ID the model passes.
+- The care gap details only come back *inside* a successful `verify_member` result, so Nova has nothing to
+  leak before verification.
+- `find_providers` is blocked until verification, because the specialty searched for would hint at the topic.
+
+**Two covered options, no recommendation.** After verification, Nova explains that the screening is due and
+costs $0 on the member's plan. It describes the at-home stool test and the colonoscopy as equal covered
+options, says their doctor can help them choose, and lists 1 GI clinic plus 2 primary care clinics (who can
+order the at-home test). The option wording is approved campaign content in `lib/outreach.ts`, not something
+the model makes up. "Which one should I pick?" gets "your doctor can help you decide"; questions about
+pain, prep, or risks are clinical and escalate.
+
+**STOP and HELP are handled in code, before the AI** (`sms-keywords.ts`, called from the chat route). Real SMS
+programs are required to honor these keywords exactly, so they never go to Claude or the script:
+
+- **STOP** (also STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT): a fixed confirmation, then the conversation is
+  closed and the API refuses further messages. It runs *before* the rate limit, so an opt-out is honored
+  even from a throttled IP.
+- **HELP** (also INFO): a fixed reply with the plan name, Member Services number, and how to opt out.
+- Only a message that is *just* the keyword counts: "please don't stop texting me" goes to Nova as normal.
+- The trace shows these as `sms_keyword` with "AI not called", and labels the turn **Rule**.
+
+**Outcome on the conversation.** Each outreach conversation records `state.outreach.outcome`: `no_response` →
+`engaged` → `providers_shown`, or `escalated` / `opted_out`, which replace anything earlier. Outcomes only move
+forward. The dashboard will count these.
+
+**Why Claude needs a different prompt after verification.** Claude only sees the *text* of earlier turns, not
+the tool calls behind them. Before this fix, a "thanks!" after the clinic list made Claude think it had shared
+details without verifying, so it verified again and apologized. Now the prompt tells Claude, once the member
+is verified, that verification and the clinic search already happened.
+
 ## Tech stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS
@@ -205,6 +264,9 @@ so they always look recent). Every open window updates immediately.
   judges intent, so a routine refill question isn't wrongly escalated. Rules that must hold are enforced in code.
 - **localStorage instead of a backend for shared state.** `CLAUDE.md` calls for a single-presenter demo, and the
   `storage` event gives live cross-window updates with zero infrastructure.
+- **Compliance keywords in code, not the model.** STOP/HELP must work every time, so they're plain string
+  matching before any AI runs. The same pattern as the verification rules: use the model for judgment,
+  use code for anything that must always hold.
 - **Synthetic data only.** Every phone number (members, providers, member services, nurse line) uses an area
   code plus the 555-0100–0199 range reserved for fictional use, so the public demo never shows a real number.
   Addresses use invented street names.

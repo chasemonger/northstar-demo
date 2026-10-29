@@ -12,14 +12,18 @@ import {
   recordNovaResult,
   sendMemberMessageToAgent,
   startMemberConversation,
+  startOutreachConversation,
   useDemoStore,
   type StoredConversation,
   type StoredMessage,
   type TraceTurn,
 } from "@/lib/demo-store";
 import { maskDates } from "@/lib/format";
+import { CARE_GAP_CAMPAIGN } from "@/lib/outreach";
 import {
   ESCALATION_LABELS,
+  OUTREACH_OUTCOME_LABELS,
+  type OutreachOutcome,
   type ChatMessage,
   type FallbackReason,
   type ResponderMode,
@@ -33,6 +37,16 @@ const QUICK_STARTS = [
 ];
 
 const TEST_MEMBER = { name: "Dana Whitfield", memberId: "NSH-100101", dateOfBirth: "04/12/1991" };
+const OUTREACH_MEMBER = { name: "Linda Vang", dateOfBirth: "02/18/1967" }; // the outreach recipient
+const OUTREACH_REPLIES = [OUTREACH_MEMBER.dateOfBirth, "STOP", "HELP"];
+
+const OUTCOME_STYLES: Record<OutreachOutcome, string> = {
+  no_response: "bg-slate-100 text-slate-700",
+  engaged: "bg-brand-50 text-brand-700",
+  providers_shown: "bg-emerald-50 text-emerald-700",
+  escalated: "bg-amber-50 text-amber-800",
+  opted_out: "bg-red-50 text-red-700",
+};
 
 const RESPONDER_LABELS: Record<FallbackReason | "live", string> = {
   live: "Claude (live AI)",
@@ -66,6 +80,7 @@ export default function MemberChat() {
   if (!store || !conversation) return <LoadingPhone />;
 
   const handoff = conversation.handoff;
+  const outreach = conversation.state.outreach ?? null;
   const withAgent = handoff?.status === "connected";
   const agentJoined = conversation.messages.some((m) => m.role === "agent"); // header stays on the agent after they end the chat
   const canType = conversation.state.status === "active" || withAgent;
@@ -123,7 +138,7 @@ export default function MemberChat() {
     <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-start lg:justify-center">
       {/* Phone frame */}
       <div className="flex h-[680px] w-full max-w-[380px] shrink-0 flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-xl">
-        <PhoneHeader withAgent={agentJoined} mode={conversation.mode} />
+        <PhoneHeader withAgent={agentJoined} mode={conversation.mode} isText={!!outreach} />
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-slate-50 p-4">
           {conversation.messages.map((message, index) => (
@@ -165,6 +180,40 @@ export default function MemberChat() {
 
       {/* Presenter panel — outside the phone, for running the demo live */}
       <aside className="w-full max-w-md space-y-4">
+        {outreach && (
+          <PanelCard title="Outreach campaign">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-slate-500">Campaign</dt>
+              <dd className="font-medium text-slate-900">{CARE_GAP_CAMPAIGN.name}</dd>
+              <dt className="text-slate-500">Sent to</dt>
+              <dd className="font-medium text-slate-900">
+                {OUTREACH_MEMBER.name} <span className="font-normal text-slate-500">· {outreach.memberId}</span>
+              </dd>
+              <dt className="text-slate-500">Outcome</dt>
+              <dd>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${OUTCOME_STYLES[outreach.outcome]}`}>
+                  {OUTREACH_OUTCOME_LABELS[outreach.outcome]}
+                </span>
+              </dd>
+            </dl>
+            <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-700">Reply as the member:</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {OUTREACH_REPLIES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => send(value)}
+                  disabled={isWaiting || conversation.state.status !== "active"}
+                  title="Send this in the chat"
+                  className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </PanelCard>
+        )}
+
         <PanelCard title="Try a scenario">
           <div className="flex flex-col gap-2">
             {QUICK_STARTS.map((q) => (
@@ -179,6 +228,18 @@ export default function MemberChat() {
                 <span className="block text-xs text-slate-500">&ldquo;{q.text}&rdquo;</span>
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                startOutreachConversation();
+              }}
+              disabled={isWaiting}
+              className="rounded-lg border border-slate-200 px-3 py-2 text-left text-sm transition hover:border-brand-300 hover:bg-brand-50 disabled:opacity-50"
+            >
+              <span className="block font-medium text-slate-900">Care-gap outreach (Nova texts first)</span>
+              <span className="block text-xs text-slate-500">Sends a screening reminder to {CARE_GAP_CAMPAIGN.recipientLabel}</span>
+            </button>
           </div>
           <div className="mt-4 border-t border-slate-100 pt-3">
             <p className="text-sm text-slate-700">
@@ -211,6 +272,12 @@ export default function MemberChat() {
             <dd className="font-medium text-slate-900">
               {handoff ? HANDOFF_LABELS[handoff.status] : <span className="capitalize">{conversation.state.status}</span>}
             </dd>
+            {outreach && (
+              <>
+                <dt className="text-slate-500">Outreach outcome</dt>
+                <dd className="font-medium text-slate-900">{OUTREACH_OUTCOME_LABELS[outreach.outcome]}</dd>
+              </>
+            )}
             <dt className="text-slate-500">Identity verified</dt>
             <dd className="font-medium text-slate-900">{conversation.state.verifiedMemberId ?? "No"}</dd>
             <dt className="text-slate-500">Failed attempts</dt>
@@ -241,7 +308,7 @@ export default function MemberChat() {
   );
 }
 
-function PhoneHeader({ withAgent, mode }: { withAgent: boolean; mode: ResponderMode | null }) {
+function PhoneHeader({ withAgent, mode, isText }: { withAgent: boolean; mode: ResponderMode | null; isText: boolean }) {
   return (
     <div className={`flex items-center gap-3 px-4 py-3 text-white ${withAgent ? "bg-teal-700" : "bg-brand-700"}`}>
       <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-semibold">
@@ -250,7 +317,11 @@ function PhoneHeader({ withAgent, mode }: { withAgent: boolean; mode: ResponderM
       <div className="flex-1">
         <p className="text-sm font-semibold">{withAgent ? AGENT_NAME : "Nova"}</p>
         <p className="text-xs text-white/75">
-          {withAgent ? `Northstar ${AGENT_TEAM} · Human agent` : "Northstar Health Plan assistant"}
+          {withAgent
+            ? `Northstar ${AGENT_TEAM} · Human agent`
+            : isText
+              ? "Northstar Health Plan · Text message"
+              : "Northstar Health Plan assistant"}
         </p>
       </div>
       {!withAgent && mode && <ModeTag mode={mode} />}
@@ -271,6 +342,12 @@ function ModeTag({ mode }: { mode: ResponderMode }) {
   );
 }
 
+const TRACE_MODE_LABELS: Record<ResponderMode, { label: string; tone: string }> = {
+  live: { label: "Claude", tone: "text-emerald-600" },
+  demo: { label: "Script", tone: "text-amber-600" },
+  rule: { label: "Rule", tone: "text-slate-500" },
+};
+
 // Newest message first, each with the tool calls made to answer it.
 function ToolTracePanel({ turns }: { turns: TraceTurn[] }) {
   if (turns.length === 0) {
@@ -289,8 +366,8 @@ function ToolTracePanel({ turns }: { turns: TraceTurn[] }) {
                 &ldquo;{maskDates(turn.memberText).slice(0, 60)}
                 {turn.memberText.length > 60 ? "…" : ""}&rdquo;
               </p>
-              <span className={`shrink-0 text-[10px] font-medium uppercase ${turn.mode === "live" ? "text-emerald-600" : "text-amber-600"}`}>
-                {turn.mode === "live" ? "Claude" : "Script"}
+              <span className={`shrink-0 text-[10px] font-medium uppercase ${TRACE_MODE_LABELS[turn.mode].tone}`}>
+                {TRACE_MODE_LABELS[turn.mode].label}
               </span>
             </div>
             {turn.calls.length === 0 ? (
@@ -358,8 +435,10 @@ function TypingIndicator() {
 
 function EndBanner({ conversation, onStartOver }: { conversation: StoredConversation; onStartOver: () => void }) {
   const status = conversation.handoff?.status;
-  const banner =
-    status === "waiting"
+  const optedOut = conversation.state.outreach?.outcome === "opted_out";
+  const banner = optedOut
+    ? { text: "Unsubscribed — no further messages", tone: "border-slate-100 bg-slate-50 text-slate-700", pulse: false }
+    : status === "waiting"
       ? { text: "Connecting you to an agent…", tone: "border-amber-100 bg-amber-50 text-amber-800", pulse: true }
       : status === "closed"
         ? { text: "Chat ended", tone: "border-slate-100 bg-slate-50 text-slate-700", pulse: false }

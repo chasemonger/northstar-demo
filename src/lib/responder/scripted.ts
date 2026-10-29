@@ -1,7 +1,8 @@
 // Scripted responder: keyword-driven replies for the demo flows, used when Claude isn't
 // available. It follows the same rules as Nova's real system prompt, and it runs every
 // action through the same tool executor as Claude, so state and tool traces match.
-import { parseDateOfBirth } from "../tools";
+import { CARE_GAP_CAMPAIGN } from "../outreach";
+import { findMember, findPlan, getCareGapDetails, parseDateOfBirth } from "../tools";
 import { executeTool } from "./tool-executor";
 import type {
   ChatMessage,
@@ -14,7 +15,7 @@ import type {
 // --- What the member might be saying -------------------------------------------------
 
 const CLINICAL =
-  /\b(medications?|medicines?|meds|dose|dosage|side effects?|symptoms?|pain|diagnos\w*|stop taking|start taking)\b/i;
+  /\b(medications?|medicines?|meds|dose|dosage|side effects?|symptoms?|pain|painful|hurts?|risks?|prep|diagnos\w*|stop taking|start taking)\b/i;
 const WANTS_HUMAN =
   /\b(human|real person|live person|agent|representative|operator)\b|talk to (a |an )?(person|someone)/i;
 const ID_CARD = /\bcard\b/i;
@@ -58,6 +59,73 @@ function escalate(reason: EscalationReason, memberText: string, state: Conversat
   return { reply: ESCALATION_REPLIES[reason], state: call.state, trace: [...trace, call.trace] };
 }
 
+// --- Outreach (Nova texted first) ----------------------------------------------------
+
+// After verification: explain the care gap, then list nearby clinics for both covered options.
+function outreachDetails(state: ConversationState, trace: ToolTrace[]): Turn {
+  const member = state.verifiedMemberId ? findMember(state.verifiedMemberId) : undefined;
+  const gap = member && getCareGapDetails(member.memberId);
+  if (!member || !gap) return escalate("requested_human", "Outreach details unavailable", state, trace);
+
+  let nextState = state;
+  const allTrace = [...trace];
+  const clinics: string[] = [];
+  for (const { specialty, count } of CARE_GAP_CAMPAIGN.providerMix) {
+    const call = executeTool("find_providers", { specialty, zip: gap.homeZip }, nextState);
+    nextState = call.state;
+    allTrace.push(call.trace);
+    const found = (call.result.providers as { name: string; clinic: string; specialty: string; distanceMiles: number; phone: string }[] | undefined) ?? [];
+    for (const p of found.slice(0, count)) {
+      clinics.push(`${clinics.length + 1}. ${p.clinic} (${p.specialty}) — ${p.name}, ${p.distanceMiles} mi, ${p.phone}`);
+    }
+  }
+
+  const options = gap.coveredOptions.map((o) => `• ${o.name} — ${o.detail}`).join("\n");
+  const clinicList =
+    clinics.length > 0
+      ? `Here are ${clinics.length} in-network clinics near you:\n\n${clinics.join("\n")}`
+      : "I couldn't find in-network clinics near you right now. Reply AGENT and I'll connect you to someone who can help.";
+
+  return {
+    reply: `Thanks, ${member.firstName} — you're verified. Our records show you're due for a ${gap.screening.toLowerCase()}, and your plan covers it at ${gap.costOnYourPlan}.\n\nThere are two covered ways to get it done:\n${options}\n\nYour doctor can help you decide which one is right for you. ${clinicList}`,
+    state: { ...nextState, script: { step: "outreach_follow_up", pendingMemberId: null } },
+    trace: allTrace,
+  };
+}
+
+function outreachVerify(text: string, state: ConversationState): Turn {
+  // Claude may have verified the member before a fallback; don't ask again.
+  if (state.verifiedMemberId) return outreachDetails(state, []);
+
+  if (!parseDateOfBirth(text)) {
+    return {
+      reply: "To keep your information private, I need your date of birth (MM/DD/YYYY) before I can share details. Reply STOP to opt out.",
+      state,
+      trace: [],
+    };
+  }
+
+  // The executor checks the date of birth against the member we texted.
+  const call = executeTool("verify_member", { date_of_birth: text }, state);
+  if (call.state.status === "escalated") {
+    return { reply: ESCALATION_REPLIES.failed_verification, state: call.state, trace: [call.trace] };
+  }
+  if (!call.result.verified) {
+    return { reply: "I couldn't match that date of birth. Please try once more (MM/DD/YYYY).", state: call.state, trace: [call.trace] };
+  }
+  return outreachDetails(call.state, [call.trace]);
+}
+
+function outreachFollowUp(state: ConversationState): Turn {
+  const member = state.verifiedMemberId ? findMember(state.verifiedMemberId) : undefined;
+  const nurseLine = member ? findPlan(member.planId)?.idCard.nurseLinePhone : undefined;
+  return {
+    reply: `You can call any of these clinics to book. If you have questions about which option is right for you, your doctor${nurseLine ? ` or our 24/7 nurse line at ${nurseLine}` : ""} can help. Reply STOP to opt out of these texts.`,
+    state,
+    trace: [],
+  };
+}
+
 function nextTurn(text: string, state: ConversationState): Turn {
   const say = (reply: string, nextState = state): Turn => ({ reply, state: nextState, trace: [] });
 
@@ -66,6 +134,12 @@ function nextTurn(text: string, state: ConversationState): Turn {
   if (WANTS_HUMAN.test(text)) return escalate("requested_human", text, state);
 
   switch (state.script?.step) {
+    case "outreach_awaiting_dob":
+      return outreachVerify(text, state);
+
+    case "outreach_follow_up":
+      return outreachFollowUp(state);
+
     case "awaiting_member_id": {
       const memberId = parseMemberId(text);
       if (!memberId) {
