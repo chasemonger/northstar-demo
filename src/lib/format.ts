@@ -25,3 +25,18 @@ export function formatNumber(value: number, maximumFractionDigits = 0): string {
 export function formatPercent(fraction: number, fractionDigits = 1): string {
   return `${(fraction * 100).toFixed(fractionDigits)}%`;
 }
+
+// 2241000 -> "$2,241,000"; 0.05 -> "$0.05"
+export function formatCurrency(value: number, fractionDigits = 0): string {
+  return value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+}
+
+// 2241000 -> "$2.24M"
+export function formatCompactCurrency(value: number): string {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
+}
