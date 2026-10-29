@@ -1,0 +1,21 @@
+{
+  "label": "Simulated 30-day pilot",
+  "conversations": {
+    "handled": 4812,
+    "contained": 3080
+  },
+  "escalationsByReason": {
+    "clinical_question": 612,
+    "requested_human": 498,
+    "frustration": 301,
+    "failed_verification": 214,
+    "address_change": 107
+  },
+  "outreach": {
+    "sent": 1200,
+    "engaged": 456,
+    "providersShown": 288,
+    "optedOut": 36,
+    "escalated": 48
+  }
+}

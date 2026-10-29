@@ -29,7 +29,7 @@ const SCREENS = [
 
 const PLAN_FACTS = [
   { value: "~400K", label: "Medicaid + ACA members" },
-  { value: "250", label: "contact center agents" },
+  { value: "~110", label: "contact center agents" },
   { value: "$6–8", label: "cost per call today" },
 ];
 

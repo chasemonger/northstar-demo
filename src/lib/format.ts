@@ -1,4 +1,4 @@
-// Small display helpers shared by the member chat and agent desktop.
+// Small display helpers shared by the screens.
 
 // Dates of birth typed by the member shouldn't appear on a screen-shared demo.
 export function maskDates(text: string): string {
@@ -14,4 +14,14 @@ export function timeAgo(iso: string, now: number): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
   return `${hours} hr ago`;
+}
+
+// 4812 -> "4,812"
+export function formatNumber(value: number, maximumFractionDigits = 0): string {
+  return value.toLocaleString("en-US", { maximumFractionDigits });
+}
+
+// 0.6401 -> "64.0%"
+export function formatPercent(fraction: number, fractionDigits = 1): string {
+  return `${(fraction * 100).toFixed(fractionDigits)}%`;
 }

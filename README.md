@@ -1,7 +1,7 @@
 # Northstar Health Plan — AI Contact Center Demo
 
 A portfolio demo of an AI assistant working inside a health plan contact center.
-**Northstar Health Plan** is a fictional regional Medicaid + ACA plan (~400K members, 250-agent contact center)
+**Northstar Health Plan** is a fictional regional Medicaid + ACA plan (~400K members, ~110-agent contact center)
 whose phone queue is clogged with routine contacts. The demo shows:
 
 - **Nova**, an AI assistant, resolving routine requests (replacement ID cards, benefits, finding providers)
