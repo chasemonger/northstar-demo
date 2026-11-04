@@ -1,9 +1,8 @@
 // About strip at the bottom of every screen: who built this, and where to find the code.
-// TODO(Chase): fill these in before sharing the link.
 const ABOUT = {
-  name: "Chase [Lastname]",
-  linkedInUrl: "https://www.linkedin.com/in/YOUR-PROFILE",
-  githubUrl: "https://github.com/YOUR-USERNAME/northstar-demo",
+  name: "Chase Monger",
+  linkedInUrl: "https://www.linkedin.com/in/chasemonger",
+  githubUrl: "https://github.com/chasemonger/northstar-demo",
 };
 
 export default function Footer() {
