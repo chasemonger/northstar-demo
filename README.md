@@ -4,7 +4,7 @@ An AI assistant working inside a health plan contact center. It resolves routine
 reaches out to members before they call, and hands the hard conversations to a human agent with full context,
 while a leader dashboard shows what it's worth.
 
-**Live demo:** _link coming after the first deploy_ · Built by Chase Monger with Claude Code
+**Live demo:** https://northstar-demo-psi.vercel.app · Built by Chase Monger with Claude Code
 
 > Northstar Health Plan is fictional. All members, IDs, addresses, and phone numbers are synthetic.
 
