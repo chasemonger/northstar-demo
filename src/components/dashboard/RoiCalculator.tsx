@@ -68,7 +68,7 @@ export default function RoiCalculator({
           <button
             type="button"
             onClick={() => onChange(DEFAULT_ROI_INPUTS)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Reset to defaults
           </button>

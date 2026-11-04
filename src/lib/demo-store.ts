@@ -20,6 +20,7 @@ import {
 } from "./responder/types";
 
 const STORAGE_KEY = "northstar-demo:v1";
+const STALE_AFTER_MS = 12 * 60 * 60_000; // a demo left untouched this long starts fresh
 
 // --- Shapes ------------------------------------------------------------------------
 
@@ -149,6 +150,11 @@ function write(data: DemoData) {
   listeners.forEach((listener) => listener());
 }
 
+function isStale(data: DemoData): boolean {
+  const latest = Math.max(0, ...data.conversations.flatMap((c) => c.messages.map((m) => new Date(m.at).getTime())));
+  return Date.now() - latest > STALE_AFTER_MS;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
@@ -156,8 +162,10 @@ function subscribe(listener: () => void) {
   };
   window.addEventListener("storage", onStorage);
 
-  // First visit (or after the browser cleared storage): start from the seed data.
-  if (!getSnapshot()) write(buildSeedData());
+  // First visit, cleared storage, or a demo last used hours ago (its "6 min ago" queue
+  // would read "3 days ago"): start from the seed data.
+  const data = getSnapshot();
+  if (!data || isStale(data)) write(buildSeedData());
 
   return () => {
     listeners.delete(listener);

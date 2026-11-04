@@ -24,10 +24,18 @@ whose phone queue is clogged with routine contacts. The demo shows:
   screening and finds clinics; STOP and HELP handled in code; outcome recorded for the dashboard
 - Done: **leader dashboard** with live KPIs blended with a simulated pilot baseline, escalations by reason,
   the outreach funnel, and an ROI calculator that shows its math
+- Done: **polish pass** for the public link: the landing page is a guided tour, an about footer, phone layouts,
+  and QA fixes in both live and demo mode
+- **Before sharing the link:** fill in the name, LinkedIn, and GitHub placeholders at the top of
+  `src/components/Footer.tsx`
 
 ### Try it
 
-Open `/member` and use the "Try a scenario" buttons, or type it yourself.
+The landing page (`/`) is a short guided tour for someone opening the link cold: the problem in one line,
+three scenarios with exactly what to type, and an **Open both windows** button that puts `/member` in its own
+window and `/agent` in this one for the handoff demo.
+
+Or open `/member` and use the "Try a scenario" buttons, or type it yourself.
 Test member: **Dana Whitfield**, member ID `NSH-100101`, date of birth `04/12/1991`.
 
 For the handoff demo, open `/member` and `/agent` in two windows of the **same browser**, side by side.
@@ -59,7 +67,7 @@ With a key, the phone header shows **Live AI**.
 
 | Route        | What it is |
 |--------------|------------|
-| `/`          | Landing page that frames the story, links to each screen, and resets the demo |
+| `/`          | Guided tour: the problem, three scenarios with what to type, side-by-side setup, Reset demo |
 | `/member`    | Phone-style chat where the member talks to Nova |
 | `/agent`     | Agent desktop: escalation queue, transcript, AI summary, member snapshot, suggested replies |
 | `/dashboard` | Leader dashboard: containment, hours saved, escalations by reason, outreach funnel, ROI calculator |
@@ -78,7 +86,8 @@ src/
   app/                One folder per route (Next.js App Router); layout.tsx holds the shared header
     api/chat/route.ts Chat API: validates the request, asks the responder for a reply
     api/agent/        Agent APIs: snapshot (member details, no AI) and suggestions (AI)
-  components/         Reusable UI pieces (Header, PageHeader, ResetDemoButton, SendOutreachButton)
+  components/         Reusable UI pieces (Header, Footer, PageHeader, ResetDemoButton, SendOutreachButton,
+                      OpenSideBySideButton)
     chat/MemberChat   Phone-frame chat UI + presenter panel
     agent/AgentDesktop  Queue, transcript, summary, snapshot, suggested replies
     dashboard/        KPI tiles, session strip, bar charts, ROI calculator
@@ -199,6 +208,9 @@ Nova escalates ──▶ waiting ──(agent sends first message)──▶ conn
 
 The landing page's Reset demo button replaces the store with the 3 seeded escalations (with fresh timestamps
 so they always look recent). Every open window updates immediately.
+
+The same thing happens automatically when a page loads and nothing in the store is newer than 12 hours.
+Without that, someone who opened the link last week would see a queue that says "6 days ago".
 
 ## Architecture: proactive outreach
 
@@ -336,6 +348,9 @@ The same table is on screen, filled in with the current inputs, so a CFO can fol
 - **Compliance keywords in code, not the model.** STOP/HELP must work every time, so they're plain string
   matching before any AI runs. The same pattern as the verification rules: use the model for judgment,
   use code for anything that must always hold.
+- **Phones: usable, not identical.** On a phone the header scrolls away instead of sticking, the chat frame
+  shrinks to fit the screen, and the agent desktop stacks (with a note that it's built for a large screen).
+  A real agent desktop is a desktop tool, so it isn't redesigned for phones.
 - **Synthetic data only.** Every phone number (members, providers, member services, nurse line) uses an area
   code plus the 555-0100–0199 range reserved for fictional use, so the public demo never shows a real number.
   Addresses use invented street names.

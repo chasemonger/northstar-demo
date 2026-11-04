@@ -42,6 +42,7 @@ type Escalated = StoredConversation & { handoff: NonNullable<StoredConversation[
 export default function AgentDesktop() {
   const store = useDemoStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   // null = looked up, but no such member
   const [snapshots, setSnapshots] = useState<Record<string, MemberSnapshot | null>>({});
   // The current time, for "4 min ago". Starts after the page loads in the browser
@@ -107,9 +108,21 @@ export default function AgentDesktop() {
     return id in snapshots ? snapshots[id] : "loading";
   };
 
+  // On a narrow screen the conversation sits below the queue, so bring it into view.
+  function select(id: string) {
+    setSelectedId(id);
+    if (window.innerWidth < 1024) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-      <section className="self-start rounded-xl border border-slate-200 bg-white">
+      <p className="rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-900 lg:hidden">
+        The agent desktop is built for a large screen. It works here, but for the handoff demo, open{" "}
+        <span className="font-medium">/member</span> and <span className="font-medium">/agent</span> side by side
+        on a computer.
+      </p>
+
+      <section className="self-start rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-900">Queue</h2>
           <span className="text-xs text-slate-500">{waitingCount} waiting</span>
@@ -126,27 +139,29 @@ export default function AgentDesktop() {
                 selected={c.id === selected?.id}
                 isNew={!c.seeded && now - new Date(c.handoff.escalatedAt).getTime() < NEW_FOR_MS}
                 now={now}
-                onSelect={() => setSelectedId(c.id)}
+                onSelect={() => select(c.id)}
               />
             ))}
           </ul>
         )}
       </section>
 
-      {selected ? (
-        <ConversationPanel
-          key={selected.id}
-          conversation={selected}
-          snapshot={snapshotFor(selected)}
-          now={now}
-          // Once the agent works in a conversation, keep it open even if the queue re-sorts.
-          onEngage={() => setSelectedId(selected.id)}
-        />
-      ) : (
-        <div className="flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-white p-12 text-sm text-slate-400">
-          Escalated conversations will appear here.
-        </div>
-      )}
+      <div ref={panelRef} className="min-w-0 scroll-mt-4">
+        {selected ? (
+          <ConversationPanel
+            key={selected.id}
+            conversation={selected}
+            snapshot={snapshotFor(selected)}
+            now={now}
+            // Once the agent works in a conversation, keep it open even if the queue re-sorts.
+            onEngage={() => setSelectedId(selected.id)}
+          />
+        ) : (
+          <div className="flex items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-white p-12 text-sm text-slate-400">
+            Escalated conversations will appear here.
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -227,10 +242,12 @@ function ConversationPanel({
   const { handoff } = conversation;
   const closed = handoff.status === "closed";
   const [draft, setDraft] = useState("");
-  const transcriptEnd = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
 
+  // Keep the newest message in view. Scrolls the transcript only, never the whole page.
   useEffect(() => {
-    transcriptEnd.current?.scrollIntoView({ block: "end" });
+    const pane = transcriptRef.current;
+    if (pane) pane.scrollTop = pane.scrollHeight;
   }, [conversation.messages.length]);
 
   function send() {
@@ -243,7 +260,7 @@ function ConversationPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-slate-900">{memberLabel(snapshot)}</h2>
@@ -260,7 +277,7 @@ function ConversationPanel({
           <button
             type="button"
             onClick={() => closeConversation(conversation.id)}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Close conversation
           </button>
@@ -269,24 +286,23 @@ function ConversationPanel({
 
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <div className="space-y-4">
-          <section className="rounded-xl border border-slate-200 bg-white">
+          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
             <h3 className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Transcript
             </h3>
-            <div className="flex max-h-[420px] flex-col gap-3 overflow-y-auto p-4">
+            <div ref={transcriptRef} className="flex max-h-[420px] flex-col gap-3 overflow-y-auto p-4">
               {conversation.messages.map((message, index) => (
                 <TranscriptLine key={index} role={message.role} text={message.text} author={message.author} />
               ))}
-              <div ref={transcriptEnd} />
             </div>
           </section>
 
           {closed ? (
-            <p className="rounded-xl border border-slate-200 bg-white p-4 text-center text-sm text-slate-500">
+            <p className="rounded-xl border border-slate-200 bg-white p-4 text-center text-sm text-slate-500 shadow-sm">
               This conversation is closed.
             </p>
           ) : (
-            <section className="rounded-xl border border-slate-200 bg-white p-4">
+            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <SuggestedReplies
                 conversation={conversation}
                 onPick={(text) => {
@@ -308,9 +324,9 @@ function ConversationPanel({
                   rows={3}
                   maxLength={1000}
                   placeholder={`Reply to the member as ${AGENT_NAME}… (pick a suggestion to start)`}
-                  className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
+                  className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 sm:text-sm"
                 />
-                <div className="mt-2 flex items-center justify-between">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-400">
                     {handoff.status === "waiting" ? "Sending joins you to the member's chat." : "The member sees this as a message from a person."}
                   </p>
@@ -500,7 +516,7 @@ function SnapshotCard({ snapshot }: { snapshot: MemberSnapshot | "loading" | nul
   ];
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Member snapshot</h3>
         <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Verified</span>

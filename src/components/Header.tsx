@@ -5,10 +5,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const NAV_LINKS = [
+const NAV_LINKS: { href: string; label: string; shortLabel?: string }[] = [
   { href: "/", label: "Home" },
   { href: "/member", label: "Member" },
-  { href: "/agent", label: "Agent Desktop" },
+  { href: "/agent", label: "Agent Desktop", shortLabel: "Agent" }, // short label so the nav fits on a phone
   { href: "/dashboard", label: "Dashboard" },
 ];
 
@@ -20,17 +20,19 @@ export default function Header() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+    // Sticky from tablet width up; on a phone it scrolls away so it doesn't eat the screen.
+    <header className="border-b border-slate-200 bg-white/90 backdrop-blur sm:sticky sm:top-0 sm:z-10">
+      {/* Phone: logo + badge on one row, nav on the next. Wider: logo left, nav + badge right. */}
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2.5">
           <NorthstarLogo />
           <span className="text-base font-semibold tracking-tight text-brand-900">
-            Northstar Health Plan
+            Northstar<span className="hidden sm:inline"> Health Plan</span>
           </span>
         </Link>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <nav className="flex flex-wrap items-center gap-1">
+        <div className="contents md:flex md:items-center md:gap-3">
+          <nav className="order-last -mx-2 flex w-full items-center gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto">
             {NAV_LINKS.map((link) => {
               const active = isActive(pathname, link.href);
               return (
@@ -38,13 +40,20 @@ export default function Header() {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
                     active
                       ? "bg-brand-50 text-brand-700"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
-                  {link.label}
+                  {link.shortLabel ? (
+                    <>
+                      <span className="sm:hidden">{link.shortLabel}</span>
+                      <span className="hidden sm:inline">{link.label}</span>
+                    </>
+                  ) : (
+                    link.label
+                  )}
                 </Link>
               );
             })}

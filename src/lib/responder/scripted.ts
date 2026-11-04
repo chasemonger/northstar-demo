@@ -16,6 +16,8 @@ import type {
 
 const CLINICAL =
   /\b(medications?|medicines?|meds|dose|dosage|side effects?|symptoms?|pain|painful|hurts?|risks?|prep|diagnos\w*|stop taking|start taking)\b/i;
+const FRUSTRATED =
+  /\b(frustrat\w*|ridiculous|annoy\w*|angry|upset|fed up|sick of|terrible|awful|worst|useless|unacceptable|furious)\b/i;
 const WANTS_HUMAN =
   /\b(human|real person|live person|agent|representative|operator)\b|talk to (a |an )?(person|someone)/i;
 const ID_CARD = /\bcard\b/i;
@@ -126,12 +128,35 @@ function outreachFollowUp(state: ConversationState): Turn {
   };
 }
 
+// ID card flow: check member ID + date of birth, then confirm the mailing address.
+function verifyForIdCard(memberId: string, dateOfBirth: string, state: ConversationState): Turn {
+  const call = executeTool("verify_member", { member_id: memberId, date_of_birth: dateOfBirth }, state);
+  const trace = [call.trace];
+
+  if (call.state.status === "escalated") {
+    return { reply: ESCALATION_REPLIES.failed_verification, state: call.state, trace };
+  }
+  if (!call.result.verified) {
+    return {
+      reply: "I couldn't match that member ID and date of birth. Let's try once more — what's your member ID?",
+      state: { ...call.state, script: { step: "awaiting_member_id", pendingMemberId: null } },
+      trace,
+    };
+  }
+  return {
+    reply: `Thanks, ${call.result.firstName} — you're verified. Should I mail your new card to the address on file?\n\n${call.result.mailingAddressOnFile}\n\nPlease reply yes or no.`,
+    state: { ...call.state, script: { step: "confirming_address", pendingMemberId: null } },
+    trace,
+  };
+}
+
 function nextTurn(text: string, state: ConversationState): Turn {
   const say = (reply: string, nextState = state): Turn => ({ reply, state: nextState, trace: [] });
 
   // Safety checks run on every turn, before any flow logic.
   if (CLINICAL.test(text)) return escalate("clinical_question", text, state);
   if (WANTS_HUMAN.test(text)) return escalate("requested_human", text, state);
+  if (FRUSTRATED.test(text)) return escalate("frustration", text, state);
 
   switch (state.script?.step) {
     case "outreach_awaiting_dob":
@@ -145,6 +170,8 @@ function nextTurn(text: string, state: ConversationState): Turn {
       if (!memberId) {
         return say("I didn't catch a member ID. It's on your current card and looks like NSH-123456. What's your member ID?");
       }
+      // Member ID and date of birth in one message: verify straight away.
+      if (parseDateOfBirth(text)) return verifyForIdCard(memberId, text, state);
       return say("Thanks. And what's your date of birth? (MM/DD/YYYY)", {
         ...state,
         script: { step: "awaiting_dob", pendingMemberId: memberId },
@@ -155,29 +182,7 @@ function nextTurn(text: string, state: ConversationState): Turn {
       if (!parseDateOfBirth(text)) {
         return say("Sorry, I didn't catch that. What's your date of birth? (MM/DD/YYYY)");
       }
-
-      const call = executeTool(
-        "verify_member",
-        { member_id: state.script.pendingMemberId ?? "", date_of_birth: text },
-        state,
-      );
-      const trace = [call.trace];
-
-      if (call.state.status === "escalated") {
-        return { reply: ESCALATION_REPLIES.failed_verification, state: call.state, trace };
-      }
-      if (!call.result.verified) {
-        return {
-          reply: "I couldn't match that member ID and date of birth. Let's try once more — what's your member ID?",
-          state: { ...call.state, script: { step: "awaiting_member_id", pendingMemberId: null } },
-          trace,
-        };
-      }
-      return {
-        reply: `Thanks, ${call.result.firstName} — you're verified. Should I mail your new card to the address on file?\n\n${call.result.mailingAddressOnFile}\n\nPlease reply yes or no.`,
-        state: { ...call.state, script: { step: "confirming_address", pendingMemberId: null } },
-        trace,
-      };
+      return verifyForIdCard(state.script.pendingMemberId ?? "", text, state);
     }
 
     case "confirming_address": {
@@ -204,7 +209,7 @@ function nextTurn(text: string, state: ConversationState): Turn {
         );
       }
       return say(
-        "I can help you order a replacement ID card. If you need something else, just ask to talk to an agent and I'll connect you.",
+        "I can help you order a replacement ID card. For anything else, just say \"agent\" and I'll connect you to someone on our team.",
       );
     }
   }

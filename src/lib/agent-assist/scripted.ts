@@ -1,5 +1,6 @@
 // Scripted suggested replies: used when Claude isn't available. One small set of
 // templates per escalation reason, personalized with the member's first name.
+// Kept generic: they're shown for any conversation, not just the seeded ones.
 import type { EscalationReason } from "../responder/types";
 import { DEFAULT_NURSE_LINE } from "./snapshot";
 import type { MemberSnapshot } from "./types";
@@ -25,8 +26,8 @@ export function scriptedSuggestions(
     ],
     frustration: [
       `${hi}. I'm really sorry for the trouble — I've read your conversation and I'm going to help get this sorted out today.`,
-      `${hi}. I understand how frustrating this is, especially when it's happened before. Let me look into it right now.`,
-      `${hi}. Thank you for your patience. To fix this properly, could you tell me the date of the visit and the amount you were billed?`,
+      `${hi}. I understand how frustrating this is, and I'm sorry you've had to reach out about it. Let me look into it right now.`,
+      `${hi}. Thank you for your patience. So I can fix this properly, could you tell me a little more about what happened?`,
     ],
     failed_verification: [
       `${hi} from Northstar. I'm sorry you had trouble verifying. I can help — could you confirm your full name and the phone number on your account?`,

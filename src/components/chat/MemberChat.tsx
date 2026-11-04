@@ -62,7 +62,7 @@ export default function MemberChat() {
   const [input, setInput] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
 
   const conversation = store?.conversations.find((c) => c.id === store.currentMemberConversationId);
 
@@ -71,10 +71,11 @@ export default function MemberChat() {
     if (store && !conversation) startMemberConversation();
   }, [store, conversation]);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view. Scrolls the message pane only, never the whole page.
   const messageCount = conversation?.messages.length ?? 0;
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const pane = messagesRef.current;
+    pane?.scrollTo({ top: pane.scrollHeight, behavior: "smooth" });
   }, [messageCount, isWaiting]);
 
   if (!store || !conversation) return <LoadingPhone />;
@@ -136,17 +137,16 @@ export default function MemberChat() {
 
   return (
     <div className="flex flex-col items-center gap-8 lg:flex-row lg:items-start lg:justify-center">
-      {/* Phone frame */}
-      <div className="flex h-[680px] w-full max-w-[380px] shrink-0 flex-col overflow-hidden rounded-[2.5rem] border-[10px] border-slate-900 bg-white shadow-xl">
+      {/* Phone frame. On a real phone, a thinner frame that fits the screen. */}
+      <div className="flex h-[min(680px,calc(100dvh-7rem))] w-full max-w-[380px] shrink-0 flex-col overflow-hidden rounded-3xl border-4 border-slate-900 bg-white shadow-xl sm:h-[680px] sm:rounded-[2.5rem] sm:border-[10px]">
         <PhoneHeader withAgent={agentJoined} mode={conversation.mode} isText={!!outreach} />
 
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-slate-50 p-4">
+        <div ref={messagesRef} className="flex flex-1 flex-col gap-3 overflow-y-auto bg-slate-50 p-4">
           {conversation.messages.map((message, index) => (
             <MessageBubble key={index} message={message} />
           ))}
           {isWaiting && <TypingIndicator />}
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
-          <div ref={bottomRef} />
         </div>
 
         {canType ? (
@@ -162,8 +162,8 @@ export default function MemberChat() {
               onChange={(event) => setInput(event.target.value)}
               placeholder={withAgent ? `Message ${AGENT_NAME}…` : "Type a message…"}
               maxLength={1000}
-              disabled={isWaiting}
-              className="flex-1 rounded-full bg-slate-100 px-4 py-2.5 text-sm outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-brand-300 disabled:opacity-60"
+              // Not disabled while Nova replies: that would drop keyboard focus. send() waits instead.
+              className="min-w-0 flex-1 rounded-full bg-slate-100 px-4 py-2.5 text-base outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-brand-300 sm:text-sm"
             />
             <button
               type="submit"
@@ -241,25 +241,28 @@ export default function MemberChat() {
               <span className="block text-xs text-slate-500">Sends a screening reminder to {CARE_GAP_CAMPAIGN.recipientLabel}</span>
             </button>
           </div>
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <p className="text-sm text-slate-700">
-              Test member: <span className="font-medium">{TEST_MEMBER.name}</span>
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {[TEST_MEMBER.memberId, TEST_MEMBER.dateOfBirth].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => send(value)}
-                  disabled={isWaiting || conversation.state.status !== "active"}
-                  title="Send this in the chat"
-                  className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
-                >
-                  {value}
-                </button>
-              ))}
+          {/* Dana's details would be the wrong person in Linda's outreach chat. */}
+          {!outreach && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <p className="text-sm text-slate-700">
+                Test member: <span className="font-medium">{TEST_MEMBER.name}</span>
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[TEST_MEMBER.memberId, TEST_MEMBER.dateOfBirth].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => send(value)}
+                    disabled={isWaiting || conversation.state.status !== "active"}
+                    title="Send this in the chat"
+                    className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </PanelCard>
 
         <PanelCard title="Behind the scenes">
@@ -272,12 +275,6 @@ export default function MemberChat() {
             <dd className="font-medium text-slate-900">
               {handoff ? HANDOFF_LABELS[handoff.status] : <span className="capitalize">{conversation.state.status}</span>}
             </dd>
-            {outreach && (
-              <>
-                <dt className="text-slate-500">Outreach outcome</dt>
-                <dd className="font-medium text-slate-900">{OUTREACH_OUTCOME_LABELS[outreach.outcome]}</dd>
-              </>
-            )}
             <dt className="text-slate-500">Identity verified</dt>
             <dd className="font-medium text-slate-900">{conversation.state.verifiedMemberId ?? "No"}</dd>
             <dt className="text-slate-500">Failed attempts</dt>
@@ -298,7 +295,7 @@ export default function MemberChat() {
           <button
             type="button"
             onClick={startOver}
-            className="mt-4 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Start over
           </button>
@@ -467,7 +464,7 @@ function LoadingPhone() {
 
 function PanelCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
       {children}
     </section>
