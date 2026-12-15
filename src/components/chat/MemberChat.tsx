@@ -279,6 +279,14 @@ export default function MemberChat() {
             <dd className="font-medium text-slate-900">{conversation.state.verifiedMemberId ?? "No"}</dd>
             <dt className="text-slate-500">Failed attempts</dt>
             <dd className="font-medium text-slate-900">{conversation.state.failedVerifications}</dd>
+            {conversation.state.pendingEscalation && (
+              <>
+                <dt className="text-slate-500">Handoff on hold</dt>
+                <dd className="font-medium text-slate-900">
+                  {ESCALATION_LABELS[conversation.state.pendingEscalation.reason]}, verifying first
+                </dd>
+              </>
+            )}
             {conversation.state.escalation && (
               <>
                 <dt className="text-slate-500">Escalation</dt>

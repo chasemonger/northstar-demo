@@ -1,5 +1,5 @@
 // Shapes shared by the agent desktop (browser) and the agent API routes (server).
-import type { EscalationReason, FallbackReason, ResponderMode } from "../responder/types";
+import type { EscalationReason, FallbackReason, ResponderMode, VerificationStatus } from "../responder/types";
 
 // The (fictional) human agent working the desktop in this demo.
 export const AGENT_NAME = "Jordan";
@@ -25,6 +25,7 @@ export interface SuggestionRequest {
   reason: EscalationReason;
   summary: string;
   verifiedMemberId: string | null;
+  verification: VerificationStatus;
 }
 
 export interface SuggestionResult {
