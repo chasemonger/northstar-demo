@@ -35,6 +35,14 @@ export const ESCALATION_LABELS: Record<EscalationReason, string> = {
 };
 
 export const MAX_FAILED_VERIFICATIONS = 2;
+export const MAX_VERIFICATION_ASKS = 2; // before a handoff, Nova asks at most this many times, then hands off anyway
+
+// A handoff that's waiting for the member to verify (see the gate in tool-executor.ts).
+export interface PendingEscalation {
+  reason: EscalationReason;
+  summary: string;
+  asks: number; // how many times the handoff has been held to ask for verification
+}
 
 // Only the scripted responder uses this; a Claude responder reads the transcript instead.
 export type ScriptStep =
@@ -77,7 +85,21 @@ export interface ConversationState {
   failedVerifications: number;
   escalation: { reason: EscalationReason; summary: string } | null;
   script: ScriptState | null;
+  pendingEscalation?: PendingEscalation | null; // optional, like outreach, so older saved conversations still load
+  verificationDeclined?: boolean; // handed off unverified because the member wouldn't or couldn't verify
   outreach?: OutreachState | null; // optional so conversations saved before outreach existed still load
+}
+
+// What the agent needs to know about the member's identity at handoff.
+export type VerificationStatus = "verified" | "declined" | "failed" | "not_verified";
+
+export const VERIFICATION_STATUSES: VerificationStatus[] = ["verified", "declined", "failed", "not_verified"];
+
+export function verificationStatus(state: ConversationState): VerificationStatus {
+  if (state.verifiedMemberId) return "verified";
+  if (state.failedVerifications >= MAX_FAILED_VERIFICATIONS) return "failed";
+  if (state.verificationDeclined) return "declined";
+  return "not_verified"; // handed off right away (emergency or frustration)
 }
 
 // "live" = Claude, "demo" = scripted, "rule" = a fixed reply from code with no AI or script (STOP/HELP texts).
@@ -114,6 +136,8 @@ export const INITIAL_STATE: ConversationState = {
   failedVerifications: 0,
   escalation: null,
   script: null,
+  pendingEscalation: null,
+  verificationDeclined: false,
   outreach: null,
 };
 
