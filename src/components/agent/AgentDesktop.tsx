@@ -17,7 +17,7 @@ import {
   type StoredConversation,
 } from "@/lib/demo-store";
 import { maskDates, timeAgo } from "@/lib/format";
-import { ESCALATION_LABELS, type EscalationReason } from "@/lib/responder/types";
+import { ESCALATION_LABELS, verificationStatus, type EscalationReason, type VerificationStatus } from "@/lib/responder/types";
 
 const NEW_FOR_MS = 60_000; // how long a fresh escalation shows the "New" badge
 
@@ -33,6 +33,26 @@ const STATUS_STYLES: Record<HandoffStatus, { label: string; className: string }>
   waiting: { label: "Waiting", className: "bg-amber-100 text-amber-800" },
   connected: { label: "Connected", className: "bg-teal-100 text-teal-800" },
   closed: { label: "Closed", className: "bg-slate-100 text-slate-500" },
+};
+
+// How identity checks ended, and what that means for the agent.
+const VERIFICATION_STYLES: Record<VerificationStatus, { label: string; className: string; guidance: string }> = {
+  verified: { label: "Verified", className: "bg-emerald-50 text-emerald-700 ring-emerald-200", guidance: "" },
+  declined: {
+    label: "Declined verification",
+    className: "bg-amber-50 text-amber-800 ring-amber-200",
+    guidance: "The member declined to verify or didn't have their ID. Verify another way before discussing any account details.",
+  },
+  failed: {
+    label: "Failed verification",
+    className: "bg-red-50 text-red-700 ring-red-200",
+    guidance: "The details the member gave didn't match, twice. Verify another way before discussing any account details.",
+  },
+  not_verified: {
+    label: "Not verified",
+    className: "bg-slate-100 text-slate-700 ring-slate-200",
+    guidance: "Handed off right away, without finishing verification. Verify the member before discussing any account details.",
+  },
 };
 
 const STATUS_ORDER: Record<HandoffStatus, number> = { waiting: 0, connected: 1, closed: 2 };
@@ -208,8 +228,9 @@ function QueueItem({
           </p>
           <span className="shrink-0 text-xs text-slate-400">{timeAgo(handoff.escalatedAt, now)}</span>
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <ReasonBadge reason={handoff.reason} />
+          <VerificationBadge status={verificationStatus(conversation.state)} />
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${status.className}`}>{status.label}</span>
         </div>
         <p className="mt-1.5 line-clamp-2 text-xs text-slate-500">{handoff.summary}</p>
@@ -224,6 +245,11 @@ function ReasonBadge({ reason }: { reason: EscalationReason }) {
       {ESCALATION_LABELS[reason]}
     </span>
   );
+}
+
+function VerificationBadge({ status }: { status: VerificationStatus }) {
+  const { label, className } = VERIFICATION_STYLES[status];
+  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${className}`}>{label}</span>;
 }
 
 // --- Selected conversation -------------------------------------------------------------
@@ -268,8 +294,9 @@ function ConversationPanel({
               {STATUS_STYLES[handoff.status].label}
             </span>
           </div>
-          <p className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
             <ReasonBadge reason={handoff.reason} />
+            <VerificationBadge status={verificationStatus(conversation.state)} />
             Escalated {timeAgo(handoff.escalatedAt, now)}
           </p>
         </div>
@@ -348,7 +375,7 @@ function ConversationPanel({
             <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-700">Nova&apos;s summary</h3>
             <p className="mt-2 text-sm text-slate-800">{handoff.summary}</p>
           </section>
-          <SnapshotCard snapshot={snapshot} />
+          <SnapshotCard snapshot={snapshot} verification={verificationStatus(conversation.state)} />
         </div>
       </div>
     </div>
@@ -390,6 +417,7 @@ async function requestSuggestions(conversation: Escalated): Promise<SuggestionRe
       reason: conversation.handoff.reason,
       summary: conversation.handoff.summary,
       verifiedMemberId: conversation.state.verifiedMemberId,
+      verification: verificationStatus(conversation.state),
     }),
   });
   if (!response.ok) throw new Error(`Suggestions request failed (${response.status})`);
@@ -491,13 +519,22 @@ function SuggestedReplies({
 
 // --- Member snapshot ---------------------------------------------------------------------
 
-function SnapshotCard({ snapshot }: { snapshot: MemberSnapshot | "loading" | null }) {
+function SnapshotCard({
+  snapshot,
+  verification,
+}: {
+  snapshot: MemberSnapshot | "loading" | null;
+  verification: VerificationStatus;
+}) {
   if (snapshot === null) {
     return (
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-800">Member snapshot</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-800">Member snapshot</h3>
+          <VerificationBadge status={verification} />
+        </div>
         <p className="mt-2 text-sm text-amber-900">
-          Identity not verified. Verify the member before discussing any account details.
+          {VERIFICATION_STYLES[verification].guidance || "Member record not found."}
         </p>
       </section>
     );
@@ -519,7 +556,7 @@ function SnapshotCard({ snapshot }: { snapshot: MemberSnapshot | "loading" | nul
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Member snapshot</h3>
-        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Verified</span>
+        <VerificationBadge status={verification} />
       </div>
       <p className="mt-2 font-semibold text-slate-900">{snapshot.name}</p>
       <dl className="mt-2 space-y-1.5 text-sm">

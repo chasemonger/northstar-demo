@@ -3,7 +3,7 @@
 import { getSuggestions } from "@/lib/agent-assist";
 import type { SuggestionRequest } from "@/lib/agent-assist/types";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { ESCALATION_REASONS } from "@/lib/responder/types";
+import { ESCALATION_REASONS, VERIFICATION_STATUSES } from "@/lib/responder/types";
 
 const MAX_MESSAGES = 60;
 const MAX_MESSAGE_LENGTH = 1000;
@@ -17,6 +17,7 @@ function isValidRequest(body: unknown): body is SuggestionRequest {
     typeof r.summary === "string" &&
     r.summary.length <= MAX_MESSAGE_LENGTH &&
     (r.verifiedMemberId === null || typeof r.verifiedMemberId === "string") &&
+    VERIFICATION_STATUSES.includes(r.verification) &&
     Array.isArray(r.transcript) &&
     r.transcript.length <= MAX_MESSAGES &&
     r.transcript.every(

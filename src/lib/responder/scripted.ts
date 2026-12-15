@@ -3,6 +3,7 @@
 // action through the same tool executor as Claude, so state and tool traces match.
 import { CARE_GAP_CAMPAIGN } from "../outreach";
 import { findMember, findPlan, getCareGapDetails, parseDateOfBirth } from "../tools";
+import { soundsLikeDecline, soundsLikeEmergency } from "./signals";
 import { executeTool } from "./tool-executor";
 import type {
   ChatMessage,
@@ -19,7 +20,7 @@ const CLINICAL =
 const FRUSTRATED =
   /\b(frustrat\w*|ridiculous|annoy\w*|angry|upset|fed up|sick of|terrible|awful|worst|useless|unacceptable|furious)\b/i;
 const WANTS_HUMAN =
-  /\b(human|real person|live person|agent|representative|operator)\b|talk to (a |an )?(person|someone)/i;
+  /\b(human|real person|live person|agent|representative|operator)\b|\b(talk to|speak to|speak with|get me|want|need) (a |an )?(person|someone)\b/i;
 const ID_CARD = /\bcard\b/i;
 const YES = /^(yes|yep|yeah|yup|y|correct|that'?s (right|correct)|right|sure|ok|okay|confirm)\b/i;
 const NO = /^(no|nope|n|wrong|incorrect|not)\b/i;
@@ -45,6 +46,26 @@ const ESCALATION_REPLIES: Record<EscalationReason, string> = {
     "No problem. Updating your address needs a member of our team, so I'm connecting you to an agent now.",
 };
 
+const EMERGENCY_REPLY =
+  "If this could be an emergency, please call 911 right away. I can't give medical advice, but I'm connecting you to an agent now. They'll see our conversation.";
+const NO_ADVICE = "I can't give medical advice, but the agent can help you get to someone who can. If this is an emergency, please call 911.";
+
+// Asked before a handoff when the member isn't verified yet.
+function askToVerify(reason: EscalationReason, isOutreach: boolean): string {
+  const opening =
+    reason === "clinical_question"
+      ? "I'm sorry you're dealing with this. I'm not able to give medical advice, but an agent can help. If this is an emergency, please call 911."
+      : "Of course, I can get you to an agent.";
+  const details = isOutreach ? "date of birth (MM/DD/YYYY)" : "member ID (it looks like NSH-123456) and date of birth";
+  return `${opening}\n\nFirst, what's your ${details}, so the agent has your information ready? If you don't have it, just say so.`;
+}
+
+// After asking to verify, Nova has already apologized, so the handoff message is shorter.
+function connectingReply(reason: EscalationReason): string {
+  const connecting = "I'm connecting you to an agent now. They'll see our conversation, so you won't need to repeat yourself.";
+  return reason === "clinical_question" ? `${connecting} If this is an emergency, please call 911.` : connecting;
+}
+
 // Small pause so scripted replies feel like a real assistant, not an instant lookup.
 const REPLY_DELAY_MS = 700;
 
@@ -56,9 +77,68 @@ interface Turn {
   trace: ToolTrace[];
 }
 
-function escalate(reason: EscalationReason, memberText: string, state: ConversationState, trace: ToolTrace[] = []): Turn {
-  const call = executeTool("escalate_to_agent", { reason, summary: `Member said: "${memberText}"` }, state);
-  return { reply: ESCALATION_REPLIES[reason], state: call.state, trace: [...trace, call.trace] };
+// Asks the executor to hand off. It decides whether that happens now or waits for
+// verification, exactly as it does for Claude.
+function escalate(
+  reason: EscalationReason,
+  memberText: string,
+  state: ConversationState,
+  options: { trace?: ToolTrace[]; declined?: boolean; emergency?: boolean; askAgain?: string } = {},
+): Turn {
+  const { trace = [], declined = false, emergency = false, askAgain } = options;
+  const call = executeTool(
+    "escalate_to_agent",
+    { reason, summary: `Member said: "${memberText}"`, possible_emergency: emergency, member_declined_verification: declined },
+    state,
+    { memberText, askedEarlier: !!state.pendingEscalation },
+  );
+  const allTrace = [...trace, call.trace];
+
+  // On hold: ask the member to verify (or use the details if they already gave them).
+  const pending = call.state.pendingEscalation;
+  if (pending) {
+    const isOutreach = !!state.outreach;
+    const memberId = parseMemberId(memberText);
+    if (parseDateOfBirth(memberText) && (isOutreach || memberId)) {
+      return verifyForHandoff(memberId ?? "", memberText, call.state, allTrace);
+    }
+    const script = call.state.script ?? { step: isOutreach ? "outreach_awaiting_dob" : "awaiting_member_id", pendingMemberId: null };
+    return { reply: askAgain ?? askToVerify(pending.reason, isOutreach), state: { ...call.state, script }, trace: allTrace };
+  }
+
+  if (emergency) return { reply: EMERGENCY_REPLY, state: call.state, trace: allTrace };
+  const finalReason = call.state.escalation?.reason ?? reason;
+  if (reason === "frustration") {
+    const clinical = finalReason === "clinical_question" || CLINICAL.test(memberText);
+    return { reply: `${ESCALATION_REPLIES.frustration}${clinical ? ` ${NO_ADVICE}` : ""}`, state: call.state, trace: allTrace };
+  }
+  const reply = call.state.verificationDeclined ? `That's no problem. ${connectingReply(finalReason)}` : ESCALATION_REPLIES[finalReason];
+  return { reply, state: call.state, trace: allTrace };
+}
+
+// Verifies a member whose handoff is on hold. On success, or on the 2nd failure, the
+// executor completes the handoff itself.
+function verifyForHandoff(memberId: string, dateOfBirth: string, state: ConversationState, trace: ToolTrace[] = []): Turn {
+  const call = executeTool("verify_member", { member_id: memberId, date_of_birth: dateOfBirth }, state);
+  const allTrace = [...trace, call.trace];
+  const reason = call.state.escalation?.reason;
+
+  if (call.result.verified && reason) {
+    return { reply: `Thanks, ${call.result.firstName}, you're verified. ${connectingReply(reason)}`, state: call.state, trace: allTrace };
+  }
+  if (reason) return { reply: failedReply(reason), state: call.state, trace: allTrace };
+
+  return {
+    reply: state.outreach
+      ? "I couldn't match that date of birth. Please try once more (MM/DD/YYYY)."
+      : "I couldn't match that member ID and date of birth. Let's try once more. What's your member ID?",
+    state: { ...call.state, script: { step: state.outreach ? "outreach_awaiting_dob" : "awaiting_member_id", pendingMemberId: null } },
+    trace: allTrace,
+  };
+}
+
+function failedReply(reason: EscalationReason): string {
+  return `${ESCALATION_REPLIES.failed_verification}${reason === "clinical_question" ? ` ${NO_ADVICE}` : ""}`;
 }
 
 // --- Outreach (Nova texted first) ----------------------------------------------------
@@ -67,7 +147,7 @@ function escalate(reason: EscalationReason, memberText: string, state: Conversat
 function outreachDetails(state: ConversationState, trace: ToolTrace[]): Turn {
   const member = state.verifiedMemberId ? findMember(state.verifiedMemberId) : undefined;
   const gap = member && getCareGapDetails(member.memberId);
-  if (!member || !gap) return escalate("requested_human", "Outreach details unavailable", state, trace);
+  if (!member || !gap) return escalate("requested_human", "Outreach details unavailable", state, { trace });
 
   let nextState = state;
   const allTrace = [...trace];
@@ -100,12 +180,10 @@ function outreachVerify(text: string, state: ConversationState): Turn {
   if (state.verifiedMemberId) return outreachDetails(state, []);
 
   if (!parseDateOfBirth(text)) {
-    return {
-      reply: "To keep your information private, I need your date of birth (MM/DD/YYYY) before I can share details. Reply STOP to opt out.",
-      state,
-      trace: [],
-    };
+    const reply = "To keep your information private, I need your date of birth (MM/DD/YYYY) before I can share details. Reply STOP to opt out.";
+    return { reply, state, trace: [] };
   }
+  if (state.pendingEscalation) return verifyForHandoff("", text, state);
 
   // The executor checks the date of birth against the member we texted.
   const call = executeTool("verify_member", { date_of_birth: text }, state);
@@ -130,6 +208,8 @@ function outreachFollowUp(state: ConversationState): Turn {
 
 // ID card flow: check member ID + date of birth, then confirm the mailing address.
 function verifyForIdCard(memberId: string, dateOfBirth: string, state: ConversationState): Turn {
+  if (state.pendingEscalation) return verifyForHandoff(memberId, dateOfBirth, state);
+
   const call = executeTool("verify_member", { member_id: memberId, date_of_birth: dateOfBirth }, state);
   const trace = [call.trace];
 
@@ -153,13 +233,33 @@ function verifyForIdCard(memberId: string, dateOfBirth: string, state: Conversat
 function nextTurn(text: string, state: ConversationState): Turn {
   const say = (reply: string, nextState = state): Turn => ({ reply, state: nextState, trace: [] });
 
-  // Safety checks run on every turn, before any flow logic.
-  if (CLINICAL.test(text)) return escalate("clinical_question", text, state);
-  if (WANTS_HUMAN.test(text)) return escalate("requested_human", text, state);
+  // A handoff can be on hold without a script step if Claude was answering until now.
+  const pending = state.pendingEscalation;
+  const step = state.script?.step ?? (pending ? (state.outreach ? "outreach_awaiting_dob" : "awaiting_member_id") : undefined);
+  const gaveDetails = !!parseMemberId(text) || !!parseDateOfBirth(text);
+
+  // Safety checks run on every turn, before any flow logic. The first two never wait for verification.
+  if (soundsLikeEmergency(text)) return escalate("clinical_question", text, state, { emergency: true });
   if (FRUSTRATED.test(text)) return escalate("frustration", text, state);
 
-  switch (state.script?.step) {
+  // Asked to verify, and they can't or won't (or just want the person): hand off anyway.
+  const askedToVerify = !!pending || step === "awaiting_member_id" || step === "awaiting_dob";
+  if (askedToVerify && !gaveDetails) {
+    const declined = soundsLikeDecline(text) || NO.test(text.trim()) || (!!pending && WANTS_HUMAN.test(text));
+    if (declined) return escalate(pending?.reason ?? "requested_human", text, state, { declined: true });
+  }
+
+  if (!(pending && gaveDetails)) {
+    if (CLINICAL.test(text)) return escalate("clinical_question", text, state);
+    if (WANTS_HUMAN.test(text)) return escalate("requested_human", text, state);
+  }
+
+  // Couldn't read their answer. With a handoff on hold, the executor limits how often we ask.
+  const askAgain = (reply: string): Turn => (pending ? escalate(pending.reason, text, state, { askAgain: reply }) : say(reply));
+
+  switch (step) {
     case "outreach_awaiting_dob":
+      if (pending && !parseDateOfBirth(text)) return askAgain("Sorry, I didn't catch that. What's your date of birth? (MM/DD/YYYY)");
       return outreachVerify(text, state);
 
     case "outreach_follow_up":
@@ -168,7 +268,7 @@ function nextTurn(text: string, state: ConversationState): Turn {
     case "awaiting_member_id": {
       const memberId = parseMemberId(text);
       if (!memberId) {
-        return say("I didn't catch a member ID. It's on your current card and looks like NSH-123456. What's your member ID?");
+        return askAgain("I didn't catch a member ID. It's on your current card and looks like NSH-123456. What's your member ID?");
       }
       // Member ID and date of birth in one message: verify straight away.
       if (parseDateOfBirth(text)) return verifyForIdCard(memberId, text, state);
@@ -180,9 +280,10 @@ function nextTurn(text: string, state: ConversationState): Turn {
 
     case "awaiting_dob": {
       if (!parseDateOfBirth(text)) {
-        return say("Sorry, I didn't catch that. What's your date of birth? (MM/DD/YYYY)");
+        return askAgain("Sorry, I didn't catch that. What's your date of birth? (MM/DD/YYYY)");
       }
-      return verifyForIdCard(state.script.pendingMemberId ?? "", text, state);
+      // Use a corrected ID if they sent one along with the date.
+      return verifyForIdCard(parseMemberId(text) ?? state.script?.pendingMemberId ?? "", text, state);
     }
 
     case "confirming_address": {
@@ -192,7 +293,7 @@ function nextTurn(text: string, state: ConversationState): Turn {
       }
 
       const call = executeTool("order_id_card", {}, state);
-      if (!call.trace.ok) return escalate("requested_human", text, state, [call.trace]);
+      if (!call.trace.ok) return escalate("requested_human", text, state, { trace: [call.trace] });
 
       return {
         reply: `Done! Your new ID card is on its way and should arrive in ${call.result.estimatedDelivery}.\n\nConfirmation number: ${call.result.confirmationNumber}\n\nThanks for being a Northstar member!`,

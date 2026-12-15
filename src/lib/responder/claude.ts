@@ -68,12 +68,20 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "escalate_to_agent",
     description:
-      "Hand the conversation to a human agent. Use for clinical questions, requests for a person, frustration, failed verification, or address changes.",
+      "Hand the conversation to a human agent. Use for clinical questions, requests for a person, frustration, or address changes. If the member isn't verified, the system holds the handoff and tells you to verify first, except for possible emergencies and frustration. Always follow the instruction in the result.",
     input_schema: {
       type: "object",
       properties: {
         reason: { type: "string", enum: ESCALATION_REASONS },
-        summary: { type: "string", description: "1–2 sentences for the agent: who, what they need, how they feel" },
+        summary: { type: "string", description: "1–2 sentences for the agent: what the member needs and how they feel. Don't mention whether they're verified; the agent's screen shows that." },
+        possible_emergency: {
+          type: "boolean",
+          description: "True if the member could be in danger right now, e.g. chest pain, trouble breathing, overdose, thoughts of self-harm. Hands off immediately.",
+        },
+        member_declined_verification: {
+          type: "boolean",
+          description: "True only if the member refused to verify, doesn't have their ID, or asked again for a person instead of verifying.",
+        },
       },
       required: ["reason", "summary"],
     },
@@ -90,6 +98,14 @@ function toClaudeMessages(messages: ChatMessage[]): Anthropic.MessageParam[] {
   }));
 }
 
+// If a handoff is on hold and the member's reply gave no ID or date (no digits), Nova has just
+// asked again without calling a tool. Count it, so the prompt can tell Claude when to stop asking.
+function countUnansweredAsk(state: ConversationState, before: ConversationState, memberText: string): ConversationState {
+  const pending = state.pendingEscalation;
+  if (!pending || !before.pendingEscalation || pending.asks !== before.pendingEscalation.asks || /\d/.test(memberText)) return state;
+  return { ...state, pendingEscalation: { ...pending, asks: pending.asks + 1 } };
+}
+
 export const claudeResponder: Responder = {
   async respond(messages: ChatMessage[], initialState: ConversationState) {
     const conversation = toClaudeMessages(messages);
@@ -97,6 +113,10 @@ export const claudeResponder: Responder = {
     const system = buildSystemPrompt(initialState);
     let state = initialState;
     const trace: ToolTrace[] = [];
+    const turn = {
+      memberText: messages[messages.length - 1].text,
+      askedEarlier: !!initialState.pendingEscalation,
+    };
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const response = await client.messages.create({
@@ -115,7 +135,7 @@ export const claudeResponder: Responder = {
         const toolResults: Anthropic.ToolResultBlockParam[] = [];
         for (const block of response.content) {
           if (block.type !== "tool_use") continue;
-          const outcome = executeTool(block.name, block.input as Record<string, unknown>, state);
+          const outcome = executeTool(block.name, block.input as Record<string, unknown>, state, turn);
           state = outcome.state;
           trace.push(outcome.trace);
           toolResults.push({
@@ -142,7 +162,7 @@ export const claudeResponder: Responder = {
         .trim();
       if (!reply) throw new Error("Claude returned no text");
 
-      return { reply, state, mode: "live", trace };
+      return { reply, state: countUnansweredAsk(state, initialState, turn.memberText), mode: "live", trace };
     }
 
     throw new Error("Tool-use loop ended without a reply");

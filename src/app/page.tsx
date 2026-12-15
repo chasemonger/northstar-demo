@@ -31,9 +31,13 @@ const SCENARIOS: {
     title: "Ask a clinical question",
     tag: "Handed to a person",
     tagStyle: "bg-teal-50 text-teal-700",
-    steps: [{ type: "Should I stop taking my blood pressure medication?" }],
+    steps: [
+      { type: "Should I stop taking my blood pressure medication?" },
+      { type: "NSH-100101", note: "member ID" },
+      { type: "04/12/1991", note: "date of birth" },
+    ],
     result:
-      "Nova won't give medical advice. It hands off, and the agent desktop gets the transcript, an AI summary, and suggested replies.",
+      "Nova won't give medical advice. It verifies the member, then hands off, so the agent starts with their record, an AI summary, and suggested replies. Try \"I don't have my ID\" too.",
     start: "chat",
   },
   {
@@ -45,7 +49,7 @@ const SCENARIOS: {
       { type: "02/18/1967", note: "Linda's date of birth" },
     ],
     result:
-      "Nova texts first, with no health details until the member confirms who they are, then finds in-network clinics nearby. Try STOP too.",
+      "Nova texts first, without saying which screening until the member confirms who they are, then finds in-network clinics nearby. Try STOP too.",
     start: "outreach",
   },
 ];

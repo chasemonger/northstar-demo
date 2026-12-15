@@ -29,8 +29,9 @@ Plus a landing page (`/`) that frames the story and links to all three, with a "
 2. **Proactive outreach — care gap:** from the dashboard (or landing page), trigger an outreach text to a member
    with an overdue screening → member replies → Nova finds in-network providers near their ZIP.
 3. **Unhappy path — escalation:** member is frustrated and/or asks a clinical question (e.g. "should I stop
-   taking my medication?") → Nova does NOT answer clinically, empathizes, and hands off → conversation appears
-   in the agent desktop with an AI summary and suggested replies.
+   taking my medication?") → Nova does NOT answer clinically, empathizes, verifies identity so the agent has the
+   member's information ready, and hands off → conversation appears in the agent desktop with an AI summary and
+   suggested replies. Emergencies and frustration hand off immediately.
 
 ## Tech stack (keep it simple)
 - Next.js (App Router) + TypeScript + Tailwind CSS
@@ -47,6 +48,11 @@ Plus a landing page (`/`) that frames the story and links to all three, with a "
 - Never give medical or clinical advice; escalate instead.
 - Never reveal member details before identity is verified.
 - Escalate when: clinical question, member asks for a human, frustration detected, or 2 failed attempts.
+- Verify before handing off a clinical question or a request for a human, so the agent has the member's information.
+  Enforced in the tool executor. Never block the member: if they decline or don't have their ID, hand off anyway.
+- Possible emergencies (tell them to call 911) and frustration hand off immediately, with no verification step.
+- On a 2nd failed verification, keep the original reason if it already needed a person; otherwise (e.g. an ID card
+  request) the reason is "failed_verification".
 - Short, warm, plain-language replies (it's a text/chat channel).
 - Only state facts that come from tool results; never invent benefits, providers, or confirmation numbers.
 

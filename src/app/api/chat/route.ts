@@ -3,7 +3,7 @@
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getResponder } from "@/lib/responder";
 import { handleSmsKeyword, markEngaged } from "@/lib/responder/sms-keywords";
-import type { ChatMessage, ConversationState } from "@/lib/responder/types";
+import { ESCALATION_REASONS, type ChatMessage, type ConversationState } from "@/lib/responder/types";
 
 // Guardrails: keep requests small and conversations short (also caps Claude cost per conversation).
 const MAX_MESSAGES = 40;
@@ -33,6 +33,12 @@ function isValidState(value: unknown): value is ConversationState {
     ["active", "resolved", "escalated"].includes(s.status) &&
     (s.verifiedMemberId === null || typeof s.verifiedMemberId === "string") &&
     typeof s.failedVerifications === "number" &&
+    (s.verificationDeclined === undefined || typeof s.verificationDeclined === "boolean") &&
+    (s.pendingEscalation == null ||
+      (ESCALATION_REASONS.includes(s.pendingEscalation.reason) &&
+        typeof s.pendingEscalation.summary === "string" &&
+        s.pendingEscalation.summary.length <= MAX_MESSAGE_LENGTH &&
+        typeof s.pendingEscalation.asks === "number")) &&
     (s.outreach == null || (typeof s.outreach.memberId === "string" && typeof s.outreach.outcome === "string"))
   );
 }

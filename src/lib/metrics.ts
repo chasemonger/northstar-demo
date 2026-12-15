@@ -54,6 +54,8 @@ export function liveMetrics(data: DemoData | null): DashboardMetrics {
 
     // An outreach text the member never answered isn't a handled conversation.
     if (memberMessageCount(c) === 0) continue;
+    // Waiting to verify before a handoff: it needs a person, so it isn't contained. Counted once it's handed off.
+    if (c.state.pendingEscalation) continue;
     metrics.handled += 1;
     if (c.handoff) {
       metrics.escalated += 1;

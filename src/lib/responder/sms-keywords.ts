@@ -24,6 +24,7 @@ export function handleSmsKeyword(text: string, state: ConversationState): Respon
         ...state,
         status: "resolved",
         script: null,
+        pendingEscalation: null,
         outreach: { ...state.outreach, outcome: advanceOutcome(state.outreach.outcome, "opted_out") },
       },
       mode: "rule",
