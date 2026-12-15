@@ -27,7 +27,7 @@ themselves. Then show leadership the numbers.
 |---|---|---|---|
 | 1 | **Replacement ID card** (happy path) | Member asks for a new card → Nova verifies member ID + date of birth → confirms the mailing address → orders the card → gives a confirmation number | Routine contacts can be **contained** with no human, safely |
 | 2 | **Care-gap outreach** (proactive) | Nova texts a member overdue for a colorectal screening → member replies with date of birth → Nova explains the covered options and finds in-network clinics near their ZIP | AI can **create** value, not just deflect calls; STOP/HELP are honored like a real SMS program |
-| 3 | **Escalation** (unhappy path) | Member asks a clinical question or is frustrated → Nova does **not** give medical advice, empathizes, and hands off → the agent desktop shows the transcript, an AI summary, the member snapshot, and suggested replies | The AI knows its limits, and the **handoff is warm**, not a cold transfer |
+| 3 | **Escalation** (unhappy path) | Member asks a clinical question or for a person → Nova does **not** give medical advice, and asks for member ID + date of birth so the agent has their information ready → once verified, the handoff completes → the agent desktop shows the transcript, an AI summary, the member snapshot, and suggested replies. Emergencies and frustrated members skip verification, and a member who declines is handed off anyway | The AI knows its limits, and the **handoff is warm**, not a cold transfer |
 
 **Try it:** the landing page walks through all three with exactly what to type. Test member: Dana Whitfield,
 `NSH-100101`, date of birth `04/12/1991`. For the handoff, open `/member` and `/agent` side by side in the same
@@ -105,17 +105,27 @@ The prompt tells Nova the rules; the important ones don't depend on the model ob
 
 - `get_benefits`, `order_id_card`, and `find_providers` (on outreach) **refuse until identity is verified**.
 - `order_id_card` takes **no member ID**. It always uses the verified member, so it can't be pointed at someone else.
-- The **2nd failed verification escalates automatically**.
+- The **2nd failed verification escalates automatically**. If the member had already asked something that needs a
+  person (a clinical question, say), that stays the escalation reason; otherwise it's "couldn't verify identity".
+- **Verify before handoff.** `escalate_to_agent` for an unverified member doesn't escalate. The executor saves a
+  `pendingEscalation` (reason + summary) and tells Nova to verify first. When `verify_member` succeeds, the
+  code completes the handoff itself, so the agent opens the chat with the member's record already there.
+- **Verification never blocks the member.** If they decline or don't have their ID, they're handed off unverified. Nova's
+  "they declined" flag only counts once the member has been asked, or if their own words back it up, so
+  the model can't use it to skip asking. After two unanswered asks, the handoff goes ahead.
+- **Emergencies and frustration skip verification.** A possible emergency is caught by either Nova's flag or a phrase
+  list in code (`signals.ts`), and the reply leads with calling 911.
 - On outreach, `verify_member` always checks against the member we texted, and the care-gap details only come
-  back *inside* a successful verification, so there's nothing to leak beforehand. The first text contains no
-  health details at all, because texts show on lock screens.
+  back *inside* a successful verification, so there's nothing to leak beforehand. The first text says only
+  "a preventive screening", never which one, because texts show on lock screens.
 - **STOP and HELP** are plain string matching before any AI runs, and STOP is honored even from a rate-limited IP.
 - Dates of birth are masked on every screen and in the tool trace.
 
 ### The agent handoff
 
 `waiting` → (agent sends first message) → `connected` → (agent closes) → `closed`. The agent sees Nova's summary
-(written by Nova when it escalated), a member snapshot built on the server (age, not date of birth; only for
+(written by Nova when it escalated), how identity checks ended (**Verified**, **Declined verification**, **Failed
+verification**, or **Not verified** for immediate handoffs), a member snapshot built on the server (age, not date of birth; only for
 verified members), and three suggested replies from Claude using structured JSON output. For clinical
 questions the suggestions route to the nurse line instead of asking about symptoms.
 
@@ -149,7 +159,9 @@ and includes a staffing sanity check: if the inputs imply more agents than North
   Fine with fictional members; a real deployment keeps state server-side (below).
 - **The rate limit is per server instance.** On Vercel that's per function instance, not global. It's a cost
   guardrail alongside a monthly spend limit in the Anthropic Console, not a security control.
-- **A chat in progress counts as contained.** Real reporting would only count closed conversations with an outcome.
+- **A chat in progress counts as contained**, unless it's waiting to verify before a handoff. Real reporting would only count closed conversations with an outcome.
+- **Some handoff signals still rely on the model.** Nova decides whether a message is frustrated or clinical in live mode.
+  The code controls what happens next, not whether Nova notices.
 - **Falling back mid-conversation can restart a flow**, because the script doesn't know where Claude was. Safety
   rules still hold in both modes.
 
@@ -240,6 +252,7 @@ src/
       prompt.ts           Nova's system prompt (the rules)
       scripted.ts         Demo-mode script
       tool-executor.ts    Runs tools and enforces the rules in code (shared by both)
+      signals.ts          Emergency and "I don't have my ID" phrases, matched in code
       sms-keywords.ts     STOP / HELP, handled before any AI
     agent-assist/         Member snapshot + suggested replies (Claude, with scripted fallback)
     tools.ts              Data lookups over /data
