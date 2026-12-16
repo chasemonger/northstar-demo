@@ -12,7 +12,7 @@ while a leader dashboard shows what it's worth.
 
 ## The business problem
 
-**Northstar Health Plan** is a regional Medicaid and ACA plan with ~400K members and a ~110-agent contact center.
+**Northstar Health Plan** is a regional Medicaid and ACA plan with ~600K members and a ~110-agent contact center.
 Its phone queue is clogged with routine contacts: replacement ID cards, benefits questions, refills, care-gap
 reminders. That means long hold times for members with real problems, a cost of $6–8 per call, and quality
 outreach (overdue screenings) that underperforms because agents have no time for it.

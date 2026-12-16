@@ -3,6 +3,7 @@
 //
 // The defaults reconcile with Northstar's size: 1.2M contacts × 8 min ÷ 1,650 productive
 // hours ≈ 97 FTEs of handle time, against ~110 agents (who also do after-call work, etc.).
+// With ~600K members, that volume is about 2 contacts per member a year.
 
 export interface RoiInputs {
   annualContacts: number;

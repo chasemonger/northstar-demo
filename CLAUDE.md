@@ -9,7 +9,7 @@ It must (1) actually work, (2) look polished enough to demo live, and (3) be sim
 every part of it in an interview.
 
 ## The fictional customer
-**Northstar Health Plan** — regional Medicaid + ACA plan, ~400K members, ~110-agent contact center.
+**Northstar Health Plan** — regional Medicaid + ACA plan, ~600K members, ~110-agent contact center.
 Pain: routine contacts (ID cards, benefits questions, refills, care-gap reminders) clog the phone queue,
 hold times are long, cost per call is ~$6–8, quality outreach underperforms.
 

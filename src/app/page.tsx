@@ -69,7 +69,7 @@ export default function Home() {
           Northstar&apos;s phone queue is full of calls an AI could handle.
         </h1>
         <p className="mt-4 max-w-2xl text-base text-brand-100 sm:text-lg">
-          Northstar Health Plan (fictional) has ~400K Medicaid and ACA members and ~110 agents, at $6–8 a call. Most
+          Northstar Health Plan (fictional) has ~600K Medicaid and ACA members and ~110 agents, at $6–8 a call. Most
           calls are routine: ID cards, benefits, reminders. Meet Nova, an AI assistant that resolves those and hands
           the hard ones to a person, with context.
         </p>
